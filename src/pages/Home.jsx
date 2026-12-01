@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { QrCode, Zap, Store, Star, ShieldCheck, ChevronRight, MapPin, Navigation, ArrowRight, Sparkles, BadgePercent, Coffee, Utensils, Gift, Clock, CheckCircle, Percent, Tag, Pizza, IceCream, Ticket, Bed, Music, Gamepad2, ShoppingBag, Scissors } from 'lucide-react';
+import { QrCode, Zap, Store, Star, ShieldCheck, ChevronRight, MapPin, Navigation, ArrowRight, Sparkles, BadgePercent, Coffee, Utensils, Gift, Clock, CheckCircle, Percent, Tag, Pizza, IceCream, Ticket, Bed, Music, Gamepad2, ShoppingBag, Scissors, MessageCircle, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatDiscountBadge } from '../lib/discountFormat';
 import BannerCarousel from '../components/BannerCarousel';
@@ -171,8 +171,75 @@ const Home = () => {
             </motion.p>
           )}
 
+          {/* ─── HERO VISUAL SHOWCASE (Gerçek An + Canlı UI Önizlemesi) ─── */}
+          <motion.div
+            initial={{ opacity: 0, y: 40, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.75, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-10 md:mt-14 w-full max-w-4xl relative"
+          >
+            <div className="relative rounded-[2rem] md:rounded-[2.75rem] overflow-hidden shadow-[0_25px_70px_-15px_rgba(15,23,42,0.25)] border-4 border-white bg-slate-900 group">
+              <img
+                src="/images/hero-campus-qr.jpg"
+                alt="Kampüs Pay ile kafede QR okutarak anında öğrenci indirimi alan üniversiteli"
+                fetchPriority="high"
+                className="w-full h-[250px] sm:h-[360px] md:h-[460px] object-cover object-center group-hover:scale-[1.03] transition-transform duration-1000"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent" />
+
+              {/* Sol Üst: Canlı Doğrulanmış Öğrenci Rozeti */}
+              <motion.div
+                animate={{ y: [0, -5, 0] }}
+                transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+                className="absolute top-3 left-3 sm:top-5 sm:left-5 bg-slate-950/75 backdrop-blur-xl text-white px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl border border-white/15 flex items-center gap-2 shadow-xl"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-[10px] sm:text-xs font-bold tracking-tight">Kampüs Pay QR Aktif</span>
+              </motion.div>
+
+              {/* Sağ Üst: Anlık Puan Rozeti */}
+              <motion.div
+                animate={{ y: [0, 6, 0] }}
+                transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
+                className="hidden sm:flex absolute top-5 right-5 bg-primary text-slate-950 px-4 py-2 rounded-2xl items-center gap-2 shadow-xl font-black text-xs"
+              >
+                <Zap size={14} fill="currentColor" />
+                +10 KP Kazandın!
+              </motion.div>
+
+              {/* Alt Kısım: Canlı İndirim Onay Kartı */}
+              <div className="absolute bottom-3 inset-x-3 sm:bottom-6 sm:inset-x-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3 text-left">
+                <div className="bg-white/95 backdrop-blur-xl rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl border border-white flex items-center gap-3 max-w-sm">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-500 rounded-xl sm:rounded-2xl flex items-center justify-center text-white shrink-0 shadow-lg shadow-emerald-500/30">
+                    <CheckCircle size={22} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black text-emerald-600 uppercase tracking-wider">İndirim Onaylandı</span>
+                      <span className="bg-emerald-100 text-emerald-700 text-[9px] font-black px-1.5 py-0.5 rounded-md">%32</span>
+                    </div>
+                    <p className="text-xs sm:text-sm font-black text-slate-900 truncate">Ice Caramel Latte + Kruvasan</p>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="text-[11px] font-bold text-slate-400 line-through">190₺</span>
+                      <span className="text-sm sm:text-base font-black text-slate-900">129₺</span>
+                      <span className="text-[10px] font-bold text-slate-400">öğrenci fiyatı</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="hidden md:flex items-center gap-2 bg-slate-950/75 backdrop-blur-xl text-white px-4 py-3 rounded-2xl border border-white/15">
+                  <QrCode size={18} className="text-primary" />
+                  <div className="text-left">
+                    <p className="text-[10px] text-slate-300 font-bold uppercase tracking-wider leading-none">Kasa Süresi</p>
+                    <p className="text-xs font-black text-white mt-0.5">Sadece 3 Saniye</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+
           {/* ─── Sistemi Anlatan Özellikler ─── */}
-          <motion.div {...fadeUp(0.5)} className="mt-12 md:mt-16 w-full max-w-md md:max-w-3xl">
+          <motion.div {...fadeUp(0.5)} className="mt-8 md:mt-12 w-full max-w-md md:max-w-4xl">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
               <div className="bg-white/70 backdrop-blur-md rounded-2xl p-3.5 md:p-5 border border-slate-200/60 shadow-sm flex items-center gap-3 md:flex-col md:text-center md:gap-2">
                 <div className="w-9 h-9 md:w-12 md:h-12 bg-amber-50 rounded-xl flex items-center justify-center shrink-0">
@@ -194,11 +261,11 @@ const Home = () => {
               </div>
               <div className="bg-white/70 backdrop-blur-md rounded-2xl p-3.5 md:p-5 border border-emerald-200/60 shadow-sm flex items-center gap-3 md:flex-col md:text-center md:gap-2">
                 <div className="w-9 h-9 md:w-12 md:h-12 bg-emerald-50 rounded-xl flex items-center justify-center shrink-0">
-                  <CheckCircle className="w-5 h-5 md:w-6 md:h-6 text-emerald-500" />
+                  <MessageCircle className="w-5 h-5 md:w-6 md:h-6 text-emerald-500" />
                 </div>
                 <div>
-                  <div className="text-xs md:text-sm font-black text-slate-900">%100 Ücretsiz</div>
-                  <div className="text-[10px] md:text-xs text-slate-400 font-medium">Kart gerekmez</div>
+                  <div className="text-xs md:text-sm font-black text-slate-900">Kampüs Sohbet</div>
+                  <div className="text-[10px] md:text-xs text-slate-400 font-medium">Tanış & buluş</div>
                 </div>
               </div>
               <div className="bg-white/70 backdrop-blur-md rounded-2xl p-3.5 md:p-5 border border-purple-200/60 shadow-sm flex items-center gap-3 md:flex-col md:text-center md:gap-2">
@@ -217,6 +284,166 @@ const Home = () => {
 
       {/* ─── BANNER CAROUSEL ─── */}
       <BannerCarousel />
+
+      {/* ─── KAMPÜS PAY DENEYİMİ (Görsel Hikaye Vitrin Kartları) ─── */}
+      <section className="py-16 md:py-24 px-4 bg-white relative overflow-hidden">
+        <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
+        <div className="max-w-6xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="text-center mb-10 md:mb-16"
+          >
+            <span className="text-amber-600 font-bold text-xs uppercase tracking-widest bg-amber-500/10 px-3.5 py-1.5 rounded-full border border-amber-500/20 inline-flex items-center gap-1.5">
+              <Sparkles size={12} /> Sistemi Keşfet
+            </span>
+            <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-slate-900 tracking-tighter mt-4 leading-tight">
+              Sadece indirim değil,<br className="hidden sm:block" /> yaşayan bir kampüs ağı.
+            </h2>
+            <p className="text-sm md:text-base text-slate-500 font-medium max-w-xl mx-auto mt-3">
+              Kahveni indirimli al, sevdiğin mekanlarda öğrenci fiyatlarını yakala ve kampüsteki arkadaşlarınla anında plan yap.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-7">
+            {/* Kart 1: QR ile Anında İndirim */}
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+              className="group bg-slate-50 rounded-[2rem] border border-slate-200/70 overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 flex flex-col"
+            >
+              <div className="relative h-60 sm:h-64 overflow-hidden bg-slate-900">
+                <img
+                  src="/images/feature-qr-scan.jpg"
+                  alt="Kafede telefonla Kampüs Pay QR kodunu taratan öğrenci"
+                  loading="lazy"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                <div className="absolute top-4 left-4 bg-slate-950/80 backdrop-blur-md text-primary text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-xl border border-white/10">
+                  01 · Anında QR
+                </div>
+                <div className="absolute bottom-4 inset-x-4 bg-white/95 backdrop-blur-md rounded-2xl px-3.5 py-2.5 flex items-center justify-between shadow-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-slate-900 text-primary flex items-center justify-center">
+                      <QrCode size={14} />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-900 leading-none">Kasa Onay Kodu</p>
+                      <p className="text-[10px] font-bold text-emerald-600 mt-0.5">#482910 · Onaylandı</p>
+                    </div>
+                  </div>
+                  <CheckCircle size={18} className="text-emerald-500 shrink-0" />
+                </div>
+              </div>
+              <div className="p-6 flex-1 flex flex-col">
+                <h3 className="text-xl font-black text-slate-900 tracking-tight mb-2">
+                  Okut, Göster, Az Öde
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Fiziksel kart taşıma derdi yok. Masadaki veya kasadaki Kampüs Pay QR kodunu kamerana okut, öğrenci indirimin saniyeler içinde uygulansın.
+                </p>
+              </div>
+            </motion.div>
+
+            {/* Kart 2: Yüzde & Net Öğrenci Fiyatları */}
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: 0.1 }}
+              className="group bg-slate-50 rounded-[2rem] border border-slate-200/70 overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 flex flex-col"
+            >
+              <div className="relative h-60 sm:h-64 overflow-hidden bg-slate-900">
+                <img
+                  src="/images/feature-venues-deals.jpg"
+                  alt="Öğrencilere özel indirimli burger, kahve ve tatlı menüleri"
+                  loading="lazy"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                <div className="absolute top-4 left-4 bg-primary text-slate-950 text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-xl shadow-md">
+                  02 · Öğrenci Fiyatı
+                </div>
+                <div className="absolute bottom-4 inset-x-4 bg-slate-950/90 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 flex items-center justify-between border border-white/10 shadow-lg">
+                  <div>
+                    <p className="text-[10px] font-black text-primary uppercase tracking-wider leading-none">Burger & Kahve Menü</p>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-xs font-bold text-slate-400 line-through">280₺</span>
+                      <span className="text-base font-black text-white">195₺</span>
+                    </div>
+                  </div>
+                  <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-400/20 text-[10px] font-black px-2.5 py-1 rounded-xl">
+                    %30 TASARRUF
+                  </span>
+                </div>
+              </div>
+              <div className="p-6 flex-1 flex flex-col">
+                <h3 className="text-xl font-black text-slate-900 tracking-tight mb-2">
+                  Favori Mekanlar, Net Fırsatlar
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Kafelerden burgercilere, tatlıcılardan spor salonlarına; hem % indirimler hem de sürpriz flaş kampanyalar cebinde.
+                </p>
+              </div>
+            </motion.div>
+
+            {/* Kart 3: Kampüs Sohbet & Sosyal Ortam */}
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: 0.2 }}
+              className="group bg-slate-50 rounded-[2rem] border border-slate-200/70 overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 flex flex-col"
+            >
+              <div className="relative h-60 sm:h-64 overflow-hidden bg-slate-900">
+                <img
+                  src="/images/feature-campus-social.jpg"
+                  alt="Kampüs Pay üzerinden mekan seçip buluşan üniversite arkadaşları"
+                  loading="lazy"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                <div className="absolute top-4 left-4 bg-emerald-500 text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-xl shadow-md flex items-center gap-1.5">
+                  <Users size={11} /> 03 · Kampüs Sohbet
+                </div>
+                <div className="absolute bottom-4 inset-x-4 bg-white/95 backdrop-blur-md rounded-2xl px-3.5 py-2.5 shadow-lg">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-black text-slate-900 flex items-center gap-1">
+                      <MessageCircle size={11} className="text-emerald-600" /> #Bosna Kafe & Buluşma
+                    </span>
+                    <span className="text-[9px] font-bold text-emerald-600">● Çevrimiçi</span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-600 truncate">
+                    "Ders çıkışı kahveye gelen var mı? %25 indirim var ☕"
+                  </p>
+                </div>
+              </div>
+              <div className="p-6 flex-1 flex flex-col">
+                <h3 className="text-xl font-black text-slate-900 tracking-tight mb-2">
+                  Sohbet Et, Keşfet, Buluş
+                </h3>
+                <p className="text-sm text-slate-500 font-medium leading-relaxed">
+                  Sadece doğrulanmış üniversitelilere açık sohbet kanalları, birebir mesajlaşma ve Keşfet akışıyla kampüsün nabzını tut.
+                </p>
+              </div>
+            </motion.div>
+          </div>
+
+          <div className="mt-10 text-center">
+            <Link
+              to={session ? dashboardUrl : "/kayit"}
+              className="inline-flex items-center gap-2.5 bg-slate-900 text-white font-black text-sm px-8 py-4 rounded-2xl shadow-xl shadow-slate-900/15 hover:bg-slate-800 hover:-translate-y-0.5 transition-all"
+            >
+              {session ? "Hemen Keşfetmeye Başla" : "Sen de Aramıza Katıl"}
+              <ArrowRight size={17} />
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* ─── HOW IT WORKS ─── */}
       <section className="py-20 md:py-24 px-4 bg-white relative overflow-hidden">
@@ -342,7 +569,7 @@ const Home = () => {
                     </p>
                   )}
                   <div className="mt-auto flex gap-2">
-                    <Link to={session ? "/dashboard" : "/kayit"} className="bg-slate-900 text-white font-bold rounded-2xl flex-1 text-center py-3 text-sm hover:bg-slate-800 transition-colors shadow-lg shadow-slate-900/20 hover:-translate-y-0.5 flex items-center justify-center gap-2">
+                    <Link to={session ? `/mekan/${venue.id}` : "/kayit"} className="bg-slate-900 text-white font-bold rounded-2xl flex-1 text-center py-3 text-sm hover:bg-slate-800 transition-colors shadow-lg shadow-slate-900/20 hover:-translate-y-0.5 flex items-center justify-center gap-2">
                       {session ? "Mekanı İncele" : "Fırsatı Yakala"}
                     </Link>
                     {venue.lat && venue.lng && (
