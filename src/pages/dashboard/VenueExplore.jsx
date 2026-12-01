@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
 import { formatDiscountShort } from '../../lib/discountFormat';
+import { getVenueMapsUrl } from '../../lib/mapsUrl';
 
 /* ── Category icons ── */
 const CAT_ICONS = {
@@ -78,9 +79,9 @@ const VenueCard = ({ venue, isFavorite, onToggleFavorite, onClick }) => (
           <span className="text-[10px] font-black text-amber-700">{venue.rating || '–'}</span>
         </div>
 
-        {venue.lat && venue.lng ? (
+        {getVenueMapsUrl(venue) ? (
           <a
-            href={`https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}`}
+            href={getVenueMapsUrl(venue)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}

@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, Star, MapPin, Smartphone, AtSign, Clock, Tag, Navigation, Share2, Loader2, Heart, MessageSquare, Send, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { isPriceDiscount, formatTRY, getDiscountRate } from '../../lib/discountFormat';
+import { getVenueMapsUrl } from '../../lib/mapsUrl';
 
 const VenueDetail = () => {
   const { id } = useParams();
@@ -185,13 +186,8 @@ const VenueDetail = () => {
         <div className="flex gap-4 overflow-x-auto no-scrollbar py-2">
           <button 
             onClick={() => {
-              if (venue.google_maps_url) {
-                window.open(venue.google_maps_url, '_blank');
-              } else if (venue.lat && venue.lng) {
-                window.open(`https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}`, '_blank');
-              } else if (venue.address) {
-                window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(venue.address)}`, '_blank');
-              }
+              const url = getVenueMapsUrl(venue);
+              if (url) window.open(url, '_blank');
             }}
             className="flex-1 min-w-[140px] bg-primary text-dark py-5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(255,214,0,0.3)] hover:scale-105 transition-all"
           >

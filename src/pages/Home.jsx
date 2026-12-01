@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { QrCode, Zap, Store, Star, ShieldCheck, ChevronRight, MapPin, Navigation, ArrowRight, Sparkles, BadgePercent, Coffee, Utensils, Gift, Clock, CheckCircle, Percent, Tag, Pizza, IceCream, Ticket, Bed, Music, Gamepad2, ShoppingBag, Scissors, MessageCircle, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatDiscountBadge } from '../lib/discountFormat';
+import { getVenueMapsUrl } from '../lib/mapsUrl';
 import BannerCarousel from '../components/BannerCarousel';
 
 
@@ -572,9 +573,9 @@ const Home = () => {
                     <Link to={session ? `/mekan/${venue.id}` : "/kayit"} className="bg-slate-900 text-white font-bold rounded-2xl flex-1 text-center py-3 text-sm hover:bg-slate-800 transition-colors shadow-lg shadow-slate-900/20 hover:-translate-y-0.5 flex items-center justify-center gap-2">
                       {session ? "Mekanı İncele" : "Fırsatı Yakala"}
                     </Link>
-                    {venue.lat && venue.lng && (
+                    {getVenueMapsUrl(venue) && (
                       <a 
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${venue.lat},${venue.lng}`}
+                        href={getVenueMapsUrl(venue)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="bg-slate-100 text-slate-600 font-bold rounded-2xl w-11 flex items-center justify-center hover:bg-primary hover:text-dark transition-colors border border-slate-200"
