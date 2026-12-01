@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Store, MapPin, Smartphone, AtSign, User, Save, Globe } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { findBusinessVenue } from '../../lib/businessVenue';
 
 const BusinessProfile = () => {
   const [loading, setLoading] = useState(false);
@@ -27,13 +28,7 @@ const BusinessProfile = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const businessName = user.user_metadata?.full_name || 'İşletme Hesabı';
-
-      const { data: venue } = await supabase
-        .from('venues')
-        .select('*')
-        .ilike('name', `%${businessName}%`)
-        .maybeSingle();
+      const venue = await findBusinessVenue(user);
 
       if (venue) {
         setVenueId(venue.id);

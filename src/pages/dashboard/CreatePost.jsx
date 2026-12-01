@@ -47,7 +47,7 @@ const CreatePost = () => {
             Gönderi oluşturmak için önce bir mekanda QR okutmalısın. İndirim kazandıktan sonra deneyimini paylaşabilirsin!
           </p>
           <button
-            onClick={() => navigate('/dashboard/qr')}
+            onClick={() => navigate('/dashboard/scan')}
             className="bg-[#FFD600] text-gray-900 px-8 py-4 rounded-xl font-bold text-lg w-full max-w-sm shadow-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
           >
             <QrCode className="w-6 h-6" />
@@ -165,7 +165,7 @@ const CreatePost = () => {
         <div className="mb-6 flex">
           <div className="bg-[#FFD600] bg-opacity-20 text-[#B39500] px-3 py-1.5 rounded-full flex items-center gap-1.5 text-sm font-semibold">
             <MapPin className="w-4 h-4" />
-            {venueName} <span className="opacity-70 mx-1">•</span> %{discountRate}
+            {venueName} {discountRate ? <><span className="opacity-70 mx-1">•</span> {String(discountRate).includes('%') || String(discountRate).includes('₺') ? discountRate : `%${discountRate}`}</> : null}
           </div>
         </div>
 

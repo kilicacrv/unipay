@@ -1,11 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { X, CheckCircle, Loader2, AlertTriangle, Zap, Camera } from 'lucide-react';
+import { X, CheckCircle, Loader2, AlertTriangle, Zap, Camera, RefreshCw } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { logSystemEvent } from '../../lib/logger';
-
-
+import { formatDiscountBadge, formatDiscountShort } from '../../lib/discountFormat';
 
 const QRScanner = () => {
   const navigate = useNavigate();
@@ -20,9 +19,12 @@ const QRScanner = () => {
   const [businessName, setBusinessName] = useState(null);
   const [venueId, setVenueId] = useState(null);
   const [discountRate, setDiscountRate] = useState(null);
+  const [discountTitle, setDiscountTitle] = useState(null);
+  const [scannerKey, setScannerKey] = useState(0);
 
   const [isVerifying, setIsVerifying] = useState(true);
   const html5QrCodeRef = useRef(null);
+  const isHandlingScanRef = useRef(false);
 
   useEffect(() => {
     checkStudentVerification();
@@ -70,9 +72,16 @@ const QRScanner = () => {
   };
 
   useEffect(() => {
-    if (isVerifying) return; // Doğrulama bitmeden kamerayı açma
+    if (isVerifying || scanResult) return; // Doğrulama bitmeden veya sonuç varken kamerayı açma
+
+    isHandlingScanRef.current = false;
+    let isMounted = true;
 
     const timer = setTimeout(() => {
+      if (!isMounted) return;
+      const readerEl = document.getElementById("reader");
+      if (!readerEl) return;
+
       const html5QrCode = new Html5Qrcode("reader");
       html5QrCodeRef.current = html5QrCode;
 
@@ -80,39 +89,50 @@ const QRScanner = () => {
         { facingMode: "environment" },
         {
           fps: 10,
-          // Removing fixed qrbox to let it scan the whole screen on mobile
-          // which fixes scanning issues on smaller screens.
         },
         (result) => {
-          if (result.startsWith('unipay_biz_') || result.startsWith('unipay_flash_')) {
-            html5QrCode.stop().catch(console.error);
-            processMatch(result);
+          if (isHandlingScanRef.current) return;
+          const cleanResult = (result || '').trim();
+          if (cleanResult.startsWith('unipay_biz_') || cleanResult.startsWith('unipay_flash_')) {
+            isHandlingScanRef.current = true;
+            html5QrCode.stop().catch(() => {});
+            processMatch(cleanResult);
           } else {
-            setError('Geçersiz QR Kod. Lütfen bir işletme kodu okutun.');
+            setError('Geçersiz QR Kod. Lütfen bir Kampüs Pay işletme kodu okutun.');
             setTimeout(() => setError(null), 3000);
           }
         },
-        (errorMessage) => {
-          // Sessiz hata yönetimi
+        () => {
+          // Sessiz tarama hatası
         }
       ).catch((err) => {
         console.error("Kamera başlatılamadı", err);
         setError("Kamera başlatılamadı. Lütfen kamera izinlerini kontrol edin.");
       });
-
-    }, 500);
+    }, 400);
 
     return () => {
+      isMounted = false;
       clearTimeout(timer);
       if (html5QrCodeRef.current) {
         try {
-          html5QrCodeRef.current.stop().catch(console.error);
+          if (html5QrCodeRef.current.isScanning) {
+            html5QrCodeRef.current.stop().catch(() => {});
+          }
         } catch (e) {
           console.error(e);
         }
       }
     };
-  }, [isVerifying]);
+  }, [isVerifying, scannerKey, scanResult]);
+
+  const restartScanner = () => {
+    setError(null);
+    setScanResult(null);
+    setIsProcessing(false);
+    isHandlingScanRef.current = false;
+    setScannerKey((k) => k + 1);
+  };
 
   useEffect(() => {
     if (!visitId) return;
@@ -157,70 +177,117 @@ const QRScanner = () => {
 
   const processMatch = async (bizQrData) => {
     setIsProcessing(true);
+    setError(null);
 
-      let bizSlug = null;
-      let campaignId = null;
+    let bizSlug = null;
+    let campaignId = null;
 
+    try {
       if (bizQrData.startsWith('unipay_flash_')) {
-        campaignId = bizQrData.replace('unipay_flash_', '');
-        // Fetch flash campaign to get the venue_id
-        const { data: campaign } = await supabase.from('flash_campaigns').select('venue_id').eq('id', campaignId).single();
-        if (campaign) {
-           bizSlug = campaign.venue_id;
+        campaignId = bizQrData.replace('unipay_flash_', '').trim();
+        const now = new Date().toISOString();
+        const { data: campaign, error: campErr } = await supabase
+          .from('flash_campaigns')
+          .select('id, venue_id, title, rate, expires_at')
+          .eq('id', campaignId)
+          .gt('expires_at', now)
+          .maybeSingle();
+
+        if (campErr || !campaign) {
+          setError('Bu flaş kampanya geçersiz veya süresi dolmuş.');
+          setIsProcessing(false);
+          return;
         }
+        bizSlug = campaign.venue_id;
+        setDiscountRate(`%${campaign.rate}`);
+        setDiscountTitle(campaign.title);
       } else {
-        bizSlug = bizQrData.replace('unipay_biz_', '');
+        bizSlug = bizQrData.replace('unipay_biz_', '').trim();
       }
 
       if (!bizSlug) {
-        setError('Geçersiz QR Kod veya süresi dolmuş kampanya.');
+        setError('Geçersiz QR Kod.');
         setIsProcessing(false);
         return;
       }
-      
-      // Try to fetch business name
-      const { data: venue } = await supabase.from('venues').select('name').eq('id', bizSlug).single();
-      if (venue && venue.name) {
-        setBusinessName(venue.name);
-      }
-      setVenueId(bizSlug);
 
-      // Check if venue has any active discounts (only if it's not a flash campaign)
+      // Mekan bilgisini getir (owner_id ile eşleşen eski QR'lar için de güvenli kontrol)
+      let { data: venue } = await supabase
+        .from('venues')
+        .select('id, name')
+        .eq('id', bizSlug)
+        .maybeSingle();
+
+      if (!venue) {
+        // Fallback: eski QR'da venue.id yerine owner_id basılmışsa kurtar
+        try {
+          const { data: byOwner } = await supabase
+            .from('venues')
+            .select('id, name')
+            .eq('owner_id', bizSlug)
+            .limit(1)
+            .maybeSingle();
+          if (byOwner) {
+            venue = byOwner;
+            bizSlug = byOwner.id;
+          }
+        } catch (_) {}
+      }
+
+      if (!venue) {
+        setError('Bu QR koda ait kayıtlı bir işletme bulunamadı.');
+        setIsProcessing(false);
+        return;
+      }
+
+      setBusinessName(venue.name);
+      setVenueId(venue.id);
+
+      // Aktif sabit indirim kontrolü (Flaş kampanya değilse)
       if (!campaignId) {
         const { data: activeDiscounts, error: discountsError } = await supabase
           .from('discounts')
-          .select('id, discount_rate')
-          .eq('venue_id', bizSlug)
+          .select('*')
+          .eq('venue_id', venue.id)
+          .eq('is_active', true)
+          .order('created_at', { ascending: false })
           .limit(1);
-          
+
+        if (discountsError) {
+          console.error('Discounts fetch error:', discountsError);
+          setError('İndirim bilgisi doğrulanamadı: ' + discountsError.message);
+          setIsProcessing(false);
+          return;
+        }
+
         if (!activeDiscounts || activeDiscounts.length === 0) {
           setError('Bu işletmede şu an aktif bir indirim bulunmamaktadır.');
           setIsProcessing(false);
           return;
         }
-        if (activeDiscounts[0]?.discount_rate) {
-          setDiscountRate('%' + activeDiscounts[0].discount_rate);
-        }
+
+        const matchedDiscount = activeDiscounts[0];
+        setDiscountRate(formatDiscountBadge(matchedDiscount));
+        setDiscountTitle(matchedDiscount.title || formatDiscountShort(matchedDiscount));
       }
 
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error('Giriş yapmanız gerekiyor.');
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Giriş yapmanız gerekiyor.');
 
-        const searchParams = new URLSearchParams(location.search);
-        const ref = searchParams.get('ref');
-        let notificationId = null;
-        if (ref && ref.startsWith('notif_')) {
-          notificationId = ref.replace('notif_', '');
-        }
+      const searchParams = new URLSearchParams(location.search);
+      const ref = searchParams.get('ref');
+      let notificationId = null;
+      if (ref && ref.startsWith('notif_')) {
+        notificationId = ref.replace('notif_', '');
+      }
 
-        // 1. Sadece ziyareti bekliyor olarak kaydet. (Puanı kasiyer onaylayınca vereceğiz)
-        const { data, error: insertError } = await supabase.from('visits').insert({
+      // Ziyareti bekliyor olarak kaydet (Puan kasiyer onaylayınca verilir)
+      const { data, error: insertError } = await supabase.from('visits').insert({
         student_id: user.id,
-        user_id: user.id, // Fallback
-        business_id: bizSlug, // The missing column!
-        venue_id: bizSlug, // Fallback in case both are used
-        campaign_id: campaignId, // Flash kampanya id'si
+        user_id: user.id,
+        business_id: venue.id,
+        venue_id: venue.id,
+        campaign_id: campaignId,
         business_qr: bizQrData,
         pin_code: confirmCode.toString(),
         status: 'bekliyor',
@@ -232,18 +299,24 @@ const QRScanner = () => {
       setVisitId(data.id);
       setStatus('bekliyor');
       setScanResult(bizQrData);
-      
-      await logSystemEvent('qr_scan_pending', user.id, bizSlug, { business_name: venue?.name, qr_data: bizQrData, message: 'Öğrenci QR okuttu, onay bekliyor' });
+
+      await logSystemEvent('qr_scan_pending', user.id, venue.id, {
+        business_name: venue.name,
+        qr_data: bizQrData,
+        message: 'Öğrenci QR okuttu, onay bekliyor'
+      });
     } catch (err) {
       console.error('Visit recording error:', err.message);
       setError('İşlem kaydedilemedi: ' + err.message);
-      
+
       try {
         const { data: { user } } = await supabase.auth.getUser();
-        await logSystemEvent('qr_scan_error', user?.id || null, bizSlug || null, { qr_data: bizQrData, error: err.message, message: 'QR okutma sırasında hata oluştu' });
-      } catch(e) {}
-      
-      setTimeout(() => setError(null), 3000);
+        await logSystemEvent('qr_scan_error', user?.id || null, bizSlug || null, {
+          qr_data: bizQrData,
+          error: err.message,
+          message: 'QR okutma sırasında hata oluştu'
+        });
+      } catch (_) {}
     } finally {
       setIsProcessing(false);
     }
@@ -304,7 +377,15 @@ const QRScanner = () => {
               <div className="absolute inset-0 border-4 border-amber-100/50 rounded-full" />
             </div>
             <h3 className="text-2xl font-black text-slate-900 mb-2 tracking-tight">Kasiyer Onayı Bekleniyor</h3>
-            <p className="text-slate-500 text-sm font-medium px-4 leading-relaxed mb-8">
+            {businessName && (
+              <p className="text-xs font-black text-slate-900 uppercase tracking-widest mb-1">
+                {businessName} {discountRate ? `• ${discountRate}` : ''}
+              </p>
+            )}
+            {discountTitle && (
+              <p className="text-xs font-medium text-slate-500 mb-2">{discountTitle}</p>
+            )}
+            <p className="text-slate-500 text-sm font-medium px-4 leading-relaxed mb-6">
               Lütfen aşağıdaki kodu kasa görevlisine gösterin.
             </p>
             
@@ -398,21 +479,36 @@ const QRScanner = () => {
           </div>
         )}
 
+        {isProcessing && !scanResult && (
+          <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm z-30 flex flex-col items-center justify-center text-white">
+            <Loader2 size={40} className="animate-spin text-primary mb-3" />
+            <p className="text-xs font-black uppercase tracking-widest">İndirim Doğrulanıyor...</p>
+          </div>
+        )}
+
         {error && !scanResult && (
-          <div className="absolute bottom-12 left-6 right-6 bg-rose-600 text-white px-6 py-4 rounded-2xl flex items-center gap-3 text-sm font-black uppercase tracking-wider shadow-2xl animate-in slide-in-from-bottom duration-300">
-            <AlertTriangle size={20} />
-            {error}
+          <div className="absolute bottom-8 left-6 right-6 z-30 bg-rose-600 text-white px-5 py-4 rounded-2xl flex flex-col gap-3 shadow-2xl animate-in slide-in-from-bottom duration-300 max-w-sm mx-auto">
+            <div className="flex items-start gap-3 text-xs font-bold leading-relaxed">
+              <AlertTriangle size={20} className="shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+            <button
+              onClick={restartScanner}
+              className="w-full bg-white text-rose-600 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-rose-50 transition-all active:scale-95"
+            >
+              <RefreshCw size={14} /> Tekrar Tara
+            </button>
           </div>
         )}
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
         @keyframes scan {
-          0%, 100% { transform: translateY(-100px) opacity(0); }
-          50% { transform: translateY(100px) opacity(1); }
+          0%, 100% { transform: translateY(-100px); opacity: 0.25; }
+          50% { transform: translateY(100px); opacity: 1; }
         }
         #reader { border: none !important; }
-        #reader video { border-radius: 2rem; object-fit: cover; }
+        #reader video { border-radius: 2rem; object-fit: cover; width: 100% !important; height: 100% !important; }
         #reader__dashboard { display: none !important; }
         #reader__status_span { display: none !important; }
       `}} />

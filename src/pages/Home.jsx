@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { QrCode, Zap, Store, Star, ShieldCheck, ChevronRight, MapPin, Navigation, ArrowRight, Sparkles, BadgePercent, Coffee, Utensils, Gift, Clock, CheckCircle, Percent, Tag, Pizza, IceCream, Ticket, Bed, Music, Gamepad2, ShoppingBag, Scissors } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { formatDiscountBadge } from '../lib/discountFormat';
 import BannerCarousel from '../components/BannerCarousel';
 
 
@@ -75,12 +76,13 @@ const Home = () => {
           setFeaturedVenues([]);
         } else {
           const activeVenues = data
-            .filter(v => v.discounts && v.discounts.length > 0)
             .map(v => {
-              const d = v.discounts[0];
-              const discountText = d.discount_rate ? `%${d.discount_rate}` : (d.title || '%15');
+              const activeDiscounts = (v.discounts || []).filter(d => d.is_active !== false);
+              if (activeDiscounts.length === 0) return null;
+              const discountText = formatDiscountBadge(activeDiscounts[0]) || '%15';
               return { ...v, discount: discountText };
-            });
+            })
+            .filter(Boolean);
           setFeaturedVenues(activeVenues.slice(0, 6));
         }
       } catch (err) {

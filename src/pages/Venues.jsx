@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, MapPin, Star, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { CATEGORIES } from '../data/mockData';
 import { supabase } from '../lib/supabase';
+import { formatDiscountBadge } from '../lib/discountFormat';
 
 const categoryMap = {
   all: null,
@@ -35,9 +36,9 @@ const Venues = () => {
     if (!error && data) {
       const activeVenues = data.map(v => {
         let discountText = 'Henüz bir indirim bulunmuyor';
-        if (v.discounts && v.discounts.length > 0) {
-          const d = v.discounts[0];
-          discountText = d.discount_rate ? `%${d.discount_rate}` : (d.title || '%15');
+        const activeDiscounts = (v.discounts || []).filter(d => d.is_active !== false);
+        if (activeDiscounts.length > 0) {
+          discountText = formatDiscountBadge(activeDiscounts[0]) || '%15';
         }
         return { ...v, discount: discountText };
       });

@@ -123,6 +123,7 @@ const AdminVenues = () => {
       delete venueToInsert.owner_password;
 
       // 4. Create Auth User (Optional but Recommended)
+      let createdOwnerId = null;
       if (newVenue.owner_email && newVenue.owner_password) {
         // Create a temporary client to avoid logging the admin out
         const { createClient } = await import('@supabase/supabase-js');
@@ -144,14 +145,22 @@ const AdminVenues = () => {
           console.error("Auth User Creation Error:", authError);
           throw new Error("Hesap oluşturulamadı: " + authError.message);
         }
+        createdOwnerId = authData?.user?.id || null;
       }
 
-      console.log("Checking session before insert...");
-      const { data: { session } } = await supabase.auth.getSession();
-      console.log("Current session:", session ? session.user.email : "NO SESSION");
+      if (createdOwnerId) {
+        venueToInsert.owner_id = createdOwnerId;
+      }
 
-      console.log("Inserting venue:", venueToInsert);
-      const { data: insertedVenue, error } = await supabase.from('venues').insert(venueToInsert).select();
+      let { data: insertedVenue, error } = await supabase.from('venues').insert(venueToInsert).select();
+      
+      // Eğer owner_id sütunu henüz SQL ile eklenmemişse owner_id olmadan tekrar dene
+      if (error && venueToInsert.owner_id && error.message?.includes('owner_id')) {
+        delete venueToInsert.owner_id;
+        const retryRes = await supabase.from('venues').insert(venueToInsert).select();
+        insertedVenue = retryRes.data;
+        error = retryRes.error;
+      }
       
       if (error) {
         console.error("Insert Error Details:", error);

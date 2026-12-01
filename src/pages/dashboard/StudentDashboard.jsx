@@ -4,6 +4,7 @@ import { Scan, History, ChevronRight, User, Loader2, Zap, Clock, Bell, AlertTria
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
+import { isPriceDiscount, formatTRY, getDiscountRate } from '../../lib/discountFormat';
 
 const getTier = (pts) => {
   if (pts >= 200) return { name: 'Altın', color: 'text-amber-500', bg: 'bg-amber-50', icon: '🥇' };
@@ -11,31 +12,45 @@ const getTier = (pts) => {
   return { name: 'Bronz', color: 'text-orange-400', bg: 'bg-orange-500/20', icon: '🥉' };
 };
 
-const DiscountCard = ({ title, biz, rate, image }) => (
-  <div className="bg-white rounded-[2rem] border border-slate-200 overflow-hidden flex flex-col shadow-sm cursor-pointer hover:border-primary transition-all relative group">
-    <div className="w-full aspect-square bg-slate-100 relative">
-      <img src={image || 'https://via.placeholder.com/400x400?text=Fırsat'} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={title} />
-      <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg text-[9px] font-black text-slate-900 border border-slate-100 uppercase tracking-widest shadow-sm z-10">
-        AKTİF
+const DiscountCard = ({ discount, onClick }) => {
+  const priceBased = isPriceDiscount(discount);
+  const pct = getDiscountRate(discount);
+  const biz = discount.venues?.name || 'Mekan';
+  const image = discount.venues?.image_url;
+
+  return (
+    <div onClick={onClick} className="bg-white rounded-[2rem] border border-slate-200 overflow-hidden flex flex-col shadow-sm cursor-pointer hover:border-primary transition-all relative group">
+      <div className="w-full aspect-square bg-slate-100 relative">
+        <img src={image || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&q=80'} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={discount.title} />
+        <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg text-[9px] font-black text-slate-900 border border-slate-100 uppercase tracking-widest shadow-sm z-10">
+          AKTİF
+        </div>
+        <div className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-primary text-dark px-2.5 py-1 rounded-lg z-10 shadow-sm">
+          {priceBased ? (
+            <>
+              <span className="text-[10px] font-bold line-through opacity-60">{formatTRY(discount.original_price)}</span>
+              <span className="text-[12px] font-black">{formatTRY(discount.discounted_price)}</span>
+            </>
+          ) : (
+            <span className="text-[12px] font-black">%{pct} İNDİRİM</span>
+          )}
+        </div>
       </div>
-      <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-primary text-dark px-2 py-1 rounded-lg z-10 shadow-sm">
-        <span className="text-[12px] font-black">%{rate} İNDİRİM</span>
-      </div>
-    </div>
-    
-    <div className="p-3 flex-1 flex flex-col">
-      <h3 className="font-black text-slate-900 text-sm tracking-tight mb-0.5 line-clamp-1">{biz}</h3>
-      <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest line-clamp-1 mb-2">{title}</p>
       
-      <div className="mt-auto flex justify-between items-center pt-2 border-t border-slate-100">
-        <span className="text-[10px] font-black text-primary uppercase tracking-widest">Kodu Al</span>
-        <div className="w-6 h-6 bg-slate-50 rounded-lg flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-dark transition-colors">
-          <ChevronRight size={14} />
+      <div className="p-3 flex-1 flex flex-col">
+        <h3 className="font-black text-slate-900 text-sm tracking-tight mb-0.5 line-clamp-1">{biz}</h3>
+        <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest line-clamp-1 mb-2">{discount.title}</p>
+        
+        <div className="mt-auto flex justify-between items-center pt-2 border-t border-slate-100">
+          <span className="text-[10px] font-black text-primary uppercase tracking-widest">Kodu Al</span>
+          <div className="w-6 h-6 bg-slate-50 rounded-lg flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-dark transition-colors">
+            <ChevronRight size={14} />
+          </div>
         </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const StudentDashboard = () => {
   const navigate = useNavigate();
@@ -87,11 +102,12 @@ const StudentDashboard = () => {
     setLoading(true);
     const { data, error } = await supabase
       .from('discounts')
-      .select('*, venues(name)')
+      .select('*, venues(id, name, image_url)')
       .eq('is_active', true)
-      .limit(4);
+      .order('created_at', { ascending: false })
+      .limit(6);
     
-    if (!error) setDiscounts(data);
+    if (!error && data) setDiscounts(data);
     setLoading(false);
   };
 
@@ -296,9 +312,8 @@ const StudentDashboard = () => {
             discounts.map(discount => (
               <DiscountCard 
                 key={discount.id}
-                title={discount.title} 
-                biz={discount.venues?.name} 
-                rate={discount.rate} 
+                discount={discount}
+                onClick={() => discount.venue_id && navigate(`/mekan/${discount.venue_id}`)}
               />
             ))
           ) : (

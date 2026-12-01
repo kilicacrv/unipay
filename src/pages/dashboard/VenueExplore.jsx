@@ -3,6 +3,7 @@ import { Search, Navigation, Star, User, Loader2, Heart, MapPin, Store, Coffee, 
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
+import { formatDiscountShort } from '../../lib/discountFormat';
 
 /* ── Category icons ── */
 const CAT_ICONS = {
@@ -112,10 +113,20 @@ const VenueExplore = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    let query = supabase.from('venues').select('*');
+    let query = supabase.from('venues').select('*, discounts(*)');
     if (selectedCategory !== 'Tümü') query = query.eq('category', selectedCategory);
     const { data: venueData } = await query;
-    if (venueData) setVenues(venueData);
+    if (venueData) {
+      const enriched = venueData.map(v => {
+        const activeDiscounts = (v.discounts || []).filter(d => d.is_active !== false);
+        const primary = activeDiscounts[0];
+        return {
+          ...v,
+          discount: primary ? formatDiscountShort(primary) : v.discount
+        };
+      });
+      setVenues(enriched);
+    }
 
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {

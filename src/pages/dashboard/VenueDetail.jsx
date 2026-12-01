@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, Star, MapPin, Smartphone, AtSign, Clock, Tag, Navigation, Share2, Loader2, Heart, MessageSquare, Send, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { isPriceDiscount, formatTRY, getDiscountRate } from '../../lib/discountFormat';
 
 const VenueDetail = () => {
   const { id } = useParams();
@@ -224,20 +225,46 @@ const VenueDetail = () => {
             <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest">{discounts.length} FIRSAT</span>
           </div>
           <div className="space-y-4">
-            {discounts.length > 0 ? discounts.map(discount => (
-              <div key={discount.id} className="group bg-slate-900 rounded-[2rem] p-6 text-white flex items-center justify-between border border-white/5 shadow-2xl relative overflow-hidden">
-                <div className="relative z-10">
-                  <p className="text-[10px] font-black text-primary uppercase tracking-widest mb-1.5 opacity-80">Öğrenciye Özel</p>
-                  <h3 className="text-base font-bold tracking-tight group-hover:text-primary transition-colors">{discount.title}</h3>
+            {discounts.length > 0 ? discounts.map(discount => {
+              const priceBased = isPriceDiscount(discount);
+              const pct = getDiscountRate(discount);
+              return (
+                <div key={discount.id} className="group bg-slate-900 rounded-[2rem] p-6 text-white flex items-center justify-between gap-4 border border-white/5 shadow-2xl relative overflow-hidden">
+                  <div className="relative z-10 min-w-0">
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <p className="text-[10px] font-black text-primary uppercase tracking-widest opacity-80">
+                        {priceBased ? 'Özel Fiyat' : 'Öğrenciye Özel'}
+                      </p>
+                      {priceBased && pct > 0 && (
+                        <span className="bg-emerald-500/20 text-emerald-300 text-[9px] font-black px-2 py-0.5 rounded-full">
+                          %{pct} TASARRUF
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-base font-bold tracking-tight group-hover:text-primary transition-colors">{discount.title}</h3>
+                  </div>
+                  <div className="text-right relative z-10 shrink-0">
+                    {priceBased ? (
+                      <>
+                        <p className="text-xs font-bold text-slate-400 line-through decoration-rose-400/80 leading-none mb-1">
+                          {formatTRY(discount.original_price)}
+                        </p>
+                        <p className="text-3xl font-black text-primary leading-none">
+                          {formatTRY(discount.discounted_price)}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-3xl font-black text-white leading-none">%{pct}</p>
+                        <p className="text-[8px] font-black text-white/30 uppercase tracking-tighter mt-1">İNDİRİM</p>
+                      </>
+                    )}
+                  </div>
+                  {/* Decorative background circle */}
+                  <div className="absolute -right-8 -bottom-8 w-24 h-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20 transition-all" />
                 </div>
-                <div className="text-right relative z-10">
-                  <p className="text-3xl font-black text-white leading-none">%{discount.rate}</p>
-                  <p className="text-[8px] font-black text-white/30 uppercase tracking-tighter mt-1">İNDİRİM</p>
-                </div>
-                {/* Decorative background circle */}
-                <div className="absolute -right-8 -bottom-8 w-24 h-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20 transition-all" />
-              </div>
-            )) : (
+              );
+            }) : (
               <p className="text-sm font-bold text-slate-400 text-center py-6">Bu mekan için şu an aktif bir indirim bulunmuyor.</p>
             )}
           </div>

@@ -59,6 +59,8 @@ const VenueDetail      = lazy(() => import('./pages/dashboard/VenueDetail'));
 const Favorites        = lazy(() => import('./pages/dashboard/Favorites'));
 const Kesfet           = lazy(() => import('./pages/dashboard/Kesfet'));
 const CreatePost       = lazy(() => import('./pages/dashboard/CreatePost'));
+const ChatList         = lazy(() => import('./pages/dashboard/ChatList'));
+const ChatRoom         = lazy(() => import('./pages/dashboard/ChatRoom'));
 
 // Admin Pages
 const AdminLayout    = lazy(() => import('./layouts/AdminLayout'));
@@ -66,6 +68,7 @@ const AdminVenues    = lazy(() => import('./pages/admin/AdminVenues'));
 const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
 const AdminNotifications = lazy(() => import('./pages/admin/AdminNotifications'));
 const AdminFlashCampaigns = lazy(() => import('./pages/admin/AdminFlashCampaigns'));
+const AdminChatModeration = lazy(() => import('./pages/admin/AdminChatModeration'));
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 function App() {
@@ -104,6 +107,7 @@ function App() {
                 <Route path="flash-campaigns" element={<AdminFlashCampaigns />} />
                 <Route path="logs" element={<AdminLogs />} />
                 <Route path="banners" element={<AdminBanners />} />
+                <Route path="chat-moderation" element={<AdminChatModeration />} />
               </Route>
 
               {/* ── Sadece Full Launch'ta Açık ── */}
@@ -155,6 +159,16 @@ function App() {
               <Route path="/dashboard/create-post" element={
                 <LaunchGate>
                   <ProtectedRoute allowedRole="student"><CreatePost /></ProtectedRoute>
+                </LaunchGate>
+              } />
+              <Route path="/dashboard/sohbet" element={
+                <LaunchGate>
+                  <ProtectedRoute allowedRole="student"><ChatList /></ProtectedRoute>
+                </LaunchGate>
+              } />
+              <Route path="/dashboard/sohbet/:roomId" element={
+                <LaunchGate>
+                  <ProtectedRoute allowedRole="student"><ChatRoom /></ProtectedRoute>
                 </LaunchGate>
               } />
 

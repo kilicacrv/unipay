@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Eye, Tag, TrendingUp, Users, Download, Printer, Loader2, Zap, Clock } from 'lucide-react';
+import { Eye, Tag, TrendingUp, Users, Download, Printer, Loader2, Zap, Clock, AlertCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../lib/supabase';
+import { findBusinessVenue } from '../../lib/businessVenue';
 
 const StatCard = ({ title, value, icon, trend, color = "text-slate-900" }) => (
   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
@@ -44,35 +45,30 @@ const BusinessDashboard = () => {
       }
 
       const businessName = user.user_metadata?.full_name || 'İşletme Hesabı';
-
-      // 1. Try to find the venue by business name
-      const { data: venue } = await supabase
-        .from('venues')
-        .select('*')
-        .ilike('name', `%${businessName}%`)
-        .maybeSingle();
+      const venue = await findBusinessVenue(user);
 
       if (venue) {
         setBusiness({
           id: venue.id,
           name: venue.name,
-          branch: venue.address || 'Merkez'
+          branch: venue.address || 'Merkez',
+          hasVenue: true
         });
       } else {
-        // Fallback
         setBusiness({
-          id: user.id,
+          id: null,
           name: businessName,
-          branch: 'Merkez'
+          branch: 'Mekan Eşleşmedi',
+          hasVenue: false
         });
       }
     } catch (err) {
       console.error("Error fetching business data:", err);
-      // Fallback
       setBusiness({
-        id: 'error_id',
+        id: null,
         name: 'İşletme (Hata)',
-        branch: 'Merkez'
+        branch: 'Merkez',
+        hasVenue: false
       });
     } finally {
       setLoading(false);
@@ -98,7 +94,7 @@ const BusinessDashboard = () => {
       .gt('expires_at', now)
       .order('created_at', { ascending: false })
       .limit(1)
-      .single();
+      .maybeSingle();
     setActiveFlash(data || null);
   };
 
@@ -164,15 +160,16 @@ const BusinessDashboard = () => {
       }).eq('id', visit.id);
       
       const POINTS = visit.campaign_id ? 30 : 10;
-      const { data: existingPoints } = await supabase.from('student_points').select('*').eq('user_id', visit.user_id).single();
+      const targetUserId = visit.user_id || visit.student_id;
+      const { data: existingPoints } = await supabase.from('student_points').select('*').eq('user_id', targetUserId).maybeSingle();
       
       if (existingPoints) {
-        await supabase.from('student_points').update({ total_points: existingPoints.total_points + POINTS }).eq('user_id', visit.user_id);
+        await supabase.from('student_points').update({ total_points: existingPoints.total_points + POINTS }).eq('user_id', targetUserId);
       } else {
-        await supabase.from('student_points').insert({ user_id: visit.user_id, total_points: POINTS });
+        await supabase.from('student_points').insert({ user_id: targetUserId, total_points: POINTS });
       }
       
-      await supabase.from('points_history').insert({ user_id: visit.user_id, points: POINTS, reason: `${business.name} ziyareti` });
+      await supabase.from('points_history').insert({ user_id: targetUserId, points: POINTS, reason: `${business.name} ziyareti` });
       
       fetchPendingVisits();
       fetchStats();
@@ -301,27 +298,38 @@ const BusinessDashboard = () => {
         <div className="flex flex-col gap-6">
           <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm text-center flex flex-col items-center">
             <h3 className="font-bold text-slate-900 mb-2">Mekan QR Kodu</h3>
-            <p className="text-xs text-slate-500 mb-6 font-medium">Öğrencilerin indirim alması için bu kodu taratması gerekir.</p>
-            
-            <div className="bg-white p-4 rounded-3xl border-2 border-slate-100 mb-6 flex justify-center items-center">
-              <QRCodeSVG 
-                id={`qr-biz-${business.id}`}
-                value={`unipay_biz_${business.id}`} 
-                size={160}
-                level="H"
-                fgColor="#000000"
-                bgColor="#ffffff"
-              />
-            </div>
+            {business.hasVenue && business.id ? (
+              <>
+                <p className="text-xs text-slate-500 mb-6 font-medium">Öğrencilerin indirim alması için bu kodu taratması gerekir.</p>
+                
+                <div className="bg-white p-4 rounded-3xl border-2 border-slate-100 mb-6 flex justify-center items-center">
+                  <QRCodeSVG 
+                    id={`qr-biz-${business.id}`}
+                    value={`unipay_biz_${business.id}`} 
+                    size={160}
+                    level="H"
+                    fgColor="#000000"
+                    bgColor="#ffffff"
+                  />
+                </div>
 
-            <div className="flex gap-2 w-full">
-              <button 
-                onClick={handleDownloadQR}
-                className="flex-1 bg-slate-900 text-white py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-all"
-              >
-                <Download size={14} /> İndir
-              </button>
-            </div>
+                <div className="flex gap-2 w-full">
+                  <button 
+                    onClick={handleDownloadQR}
+                    className="flex-1 bg-slate-900 text-white py-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-all"
+                  >
+                    <Download size={14} /> İndir
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="w-full bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left flex items-start gap-3 mt-2">
+                <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-xs font-medium text-amber-800 leading-relaxed">
+                  Hesabınız henüz bir mekan kaydıyla eşleşmemiş. Geçerli bir QR kodu oluşması için yöneticiyle iletişime geçin.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Active Flash Campaign */}

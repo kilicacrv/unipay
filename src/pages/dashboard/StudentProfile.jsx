@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Mail, Smartphone, GraduationCap, LogOut, ShieldCheck, Zap, History, Edit, Check, X } from 'lucide-react';
+import { User, Mail, Smartphone, GraduationCap, LogOut, ShieldCheck, Zap, History, Edit, Check, X, Heart, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { signOut, supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
@@ -172,6 +172,22 @@ const StudentProfile = () => {
             </div>
 
             <div className="space-y-4">
+              <button
+                onClick={() => navigate('/dashboard/favorites')}
+                className="w-full bg-white rounded-3xl p-4 border border-slate-200 shadow-sm flex items-center justify-between hover:border-rose-200 transition-all active:scale-[0.99]"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center">
+                    <Heart size={18} fill="currentColor" />
+                  </div>
+                  <div className="text-left">
+                    <p className="text-sm font-black text-slate-900">Favori Mekanlarım</p>
+                    <p className="text-[11px] font-medium text-slate-400">Kaydettiğin tüm mekanlara tek tıkla ulaş</p>
+                  </div>
+                </div>
+                <ChevronRight size={18} className="text-slate-300" />
+              </button>
+
               <div className="bg-white rounded-3xl overflow-hidden border border-slate-200 shadow-sm">
                 <div className="flex items-center gap-3 p-4 border-b border-slate-50">
                   <div className="w-8 h-8 bg-slate-50 rounded-lg flex items-center justify-center text-slate-400"><Mail size={16} /></div>
