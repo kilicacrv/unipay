@@ -3,7 +3,7 @@ import { Search, MapPin, Star, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { CATEGORIES } from '../data/mockData';
 import { supabase } from '../lib/supabase';
-import { formatDiscountBadge } from '../lib/discountFormat';
+import { formatDiscountBadge, pickPrimaryDiscount } from '../lib/discountFormat';
 
 const categoryMap = {
   all: null,
@@ -36,9 +36,10 @@ const Venues = () => {
     if (!error && data) {
       const activeVenues = data.map(v => {
         let discountText = 'Henüz bir indirim bulunmuyor';
-        const activeDiscounts = (v.discounts || []).filter(d => d.is_active !== false);
-        if (activeDiscounts.length > 0) {
-          discountText = formatDiscountBadge(activeDiscounts[0]) || '%15';
+        const { primary, extraCount } = pickPrimaryDiscount(v.discounts);
+        if (primary) {
+          const base = formatDiscountBadge(primary) || '%15';
+          discountText = extraCount > 0 ? `${base} (+${extraCount} fırsat)` : base;
         }
         return { ...v, discount: discountText };
       });

@@ -66,3 +66,24 @@ export const formatDiscountShort = (discount) => {
   const rate = getDiscountRate(discount);
   return rate > 0 ? `%${rate} İndirim` : (discount.title || 'Özel Fırsat');
 };
+
+// Bir mekanın aktif indirimlerinden vitrinde öne çıkacak olanı ve ek fırsat sayısını döndürür
+export const pickPrimaryDiscount = (discounts = []) => {
+  const active = (discounts || []).filter((d) => d && d.is_active !== false);
+  if (active.length === 0) {
+    return { primary: null, extraCount: 0, activeList: [] };
+  }
+  const sorted = [...active].sort((a, b) => {
+    if (Boolean(b.is_featured) !== Boolean(a.is_featured)) {
+      return b.is_featured ? 1 : -1;
+    }
+    const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return tb - ta;
+  });
+  return {
+    primary: sorted[0],
+    extraCount: Math.max(0, sorted.length - 1),
+    activeList: sorted
+  };
+};

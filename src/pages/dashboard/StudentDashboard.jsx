@@ -16,7 +16,7 @@ const DiscountCard = ({ discount, onClick }) => {
   const priceBased = isPriceDiscount(discount);
   const pct = getDiscountRate(discount);
   const biz = discount.venues?.name || 'Mekan';
-  const image = discount.venues?.image_url;
+  const image = discount.image_url || discount.venues?.image_url;
 
   return (
     <div onClick={onClick} className="bg-white rounded-[2rem] border border-slate-200 overflow-hidden flex flex-col shadow-sm cursor-pointer hover:border-primary transition-all relative group">
@@ -39,10 +39,13 @@ const DiscountCard = ({ discount, onClick }) => {
       
       <div className="p-3 flex-1 flex flex-col">
         <h3 className="font-black text-slate-900 text-sm tracking-tight mb-0.5 line-clamp-1">{biz}</h3>
-        <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest line-clamp-1 mb-2">{discount.title}</p>
+        <p className="text-[10px] text-slate-600 font-bold line-clamp-1">{discount.title}</p>
+        {discount.description && (
+          <p className="text-[10px] text-slate-400 font-medium line-clamp-1 mt-0.5 mb-2">{discount.description}</p>
+        )}
         
         <div className="mt-auto flex justify-between items-center pt-2 border-t border-slate-100">
-          <span className="text-[10px] font-black text-primary uppercase tracking-widest">Kodu Al</span>
+          <span className="text-[10px] font-black text-primary uppercase tracking-widest">İncele</span>
           <div className="w-6 h-6 bg-slate-50 rounded-lg flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-dark transition-colors">
             <ChevronRight size={14} />
           </div>

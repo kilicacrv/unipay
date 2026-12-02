@@ -1,10 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { X, CheckCircle, Loader2, AlertTriangle, Zap, Camera, RefreshCw } from 'lucide-react';
+import { X, CheckCircle, Loader2, AlertTriangle, Zap, Camera, RefreshCw, Tag, ChevronRight } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { logSystemEvent } from '../../lib/logger';
-import { formatDiscountBadge, formatDiscountShort } from '../../lib/discountFormat';
+import { formatDiscountBadge, formatDiscountShort, isPriceDiscount, formatTRY, getDiscountRate } from '../../lib/discountFormat';
 
 const QRScanner = () => {
   const navigate = useNavigate();
@@ -20,6 +20,9 @@ const QRScanner = () => {
   const [venueId, setVenueId] = useState(null);
   const [discountRate, setDiscountRate] = useState(null);
   const [discountTitle, setDiscountTitle] = useState(null);
+  const [discountImage, setDiscountImage] = useState(null);
+  const [availableDiscounts, setAvailableDiscounts] = useState([]);
+  const [pendingScanContext, setPendingScanContext] = useState(null); // { venue, bizQrData }
   const [scannerKey, setScannerKey] = useState(0);
 
   const [isVerifying, setIsVerifying] = useState(true);
@@ -72,7 +75,7 @@ const QRScanner = () => {
   };
 
   useEffect(() => {
-    if (isVerifying || scanResult) return; // Doğrulama bitmeden veya sonuç varken kamerayı açma
+    if (isVerifying || scanResult || availableDiscounts.length > 0) return; // Doğrulama, seçim veya sonuç varken kamerayı açma
 
     isHandlingScanRef.current = false;
     let isMounted = true;
@@ -124,11 +127,13 @@ const QRScanner = () => {
         }
       }
     };
-  }, [isVerifying, scannerKey, scanResult]);
+  }, [isVerifying, scannerKey, scanResult, availableDiscounts.length]);
 
   const restartScanner = () => {
     setError(null);
     setScanResult(null);
+    setAvailableDiscounts([]);
+    setPendingScanContext(null);
     setIsProcessing(false);
     isHandlingScanRef.current = false;
     setScannerKey((k) => k + 1);
@@ -175,16 +180,118 @@ const QRScanner = () => {
     navigate('/dashboard');
   };
 
+  const createVisitRecord = async ({ venue, bizQrData, selectedDiscount = null, campaign = null }) => {
+    setIsProcessing(true);
+    setError(null);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Giriş yapmanız gerekiyor.');
+
+      const searchParams = new URLSearchParams(location.search);
+      const ref = searchParams.get('ref');
+      let notificationId = null;
+      if (ref && ref.startsWith('notif_')) {
+        notificationId = ref.replace('notif_', '');
+      }
+
+      const dLabel = campaign
+        ? `%${campaign.rate}`
+        : selectedDiscount
+        ? formatDiscountBadge(selectedDiscount)
+        : null;
+      const dTitle = campaign
+        ? campaign.title
+        : selectedDiscount
+        ? selectedDiscount.title || formatDiscountShort(selectedDiscount)
+        : null;
+
+      setDiscountRate(dLabel);
+      setDiscountTitle(dTitle);
+      setDiscountImage(selectedDiscount?.image_url || null);
+
+      const basePayload = {
+        student_id: user.id,
+        user_id: user.id,
+        business_id: venue.id,
+        venue_id: venue.id,
+        campaign_id: campaign?.id || null,
+        business_qr: bizQrData,
+        pin_code: confirmCode.toString(),
+        status: 'bekliyor',
+        notification_id: notificationId
+      };
+
+      const extendedPayload = {
+        ...basePayload,
+        discount_id: selectedDiscount?.id ? String(selectedDiscount.id) : null,
+        discount_title: dTitle,
+        discount_label: dLabel
+      };
+
+      let { data, error: insertError } = await supabase
+        .from('visits')
+        .insert(extendedPayload)
+        .select()
+        .single();
+
+      // Eğer visits tablosuna henüz discount_id/title/label sütunları eklenmemişse temel kaydı at
+      if (
+        insertError &&
+        (insertError.message?.includes('discount_id') ||
+          insertError.message?.includes('discount_title') ||
+          insertError.message?.includes('discount_label'))
+      ) {
+        const retry = await supabase
+          .from('visits')
+          .insert(basePayload)
+          .select()
+          .single();
+        data = retry.data;
+        insertError = retry.error;
+      }
+
+      if (insertError) throw insertError;
+
+      setAvailableDiscounts([]);
+      setPendingScanContext(null);
+      setVisitId(data.id);
+      setStatus('bekliyor');
+      setScanResult(bizQrData);
+
+      await logSystemEvent('qr_scan_pending', user.id, venue.id, {
+        business_name: venue.name,
+        discount_title: dTitle,
+        discount_label: dLabel,
+        qr_data: bizQrData,
+        message: 'Öğrenci QR okuttu, onay bekliyor'
+      });
+    } catch (err) {
+      console.error('Visit recording error:', err.message);
+      setError('İşlem kaydedilemedi: ' + err.message);
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await logSystemEvent('qr_scan_error', user?.id || null, venue?.id || null, {
+          qr_data: bizQrData,
+          error: err.message,
+          message: 'QR okutma sırasında hata oluştu'
+        });
+      } catch (_) {}
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const processMatch = async (bizQrData) => {
     setIsProcessing(true);
     setError(null);
 
     let bizSlug = null;
-    let campaignId = null;
+    let matchedCampaign = null;
 
     try {
       if (bizQrData.startsWith('unipay_flash_')) {
-        campaignId = bizQrData.replace('unipay_flash_', '').trim();
+        const campaignId = bizQrData.replace('unipay_flash_', '').trim();
         const now = new Date().toISOString();
         const { data: campaign, error: campErr } = await supabase
           .from('flash_campaigns')
@@ -199,8 +306,7 @@ const QRScanner = () => {
           return;
         }
         bizSlug = campaign.venue_id;
-        setDiscountRate(`%${campaign.rate}`);
-        setDiscountTitle(campaign.title);
+        matchedCampaign = campaign;
       } else {
         bizSlug = bizQrData.replace('unipay_biz_', '').trim();
       }
@@ -219,7 +325,6 @@ const QRScanner = () => {
         .maybeSingle();
 
       if (!venue) {
-        // Fallback: eski QR'da venue.id yerine owner_id basılmışsa kurtar
         try {
           const { data: byOwner } = await supabase
             .from('venues')
@@ -243,81 +348,53 @@ const QRScanner = () => {
       setBusinessName(venue.name);
       setVenueId(venue.id);
 
-      // Aktif sabit indirim kontrolü (Flaş kampanya değilse)
-      if (!campaignId) {
-        const { data: activeDiscounts, error: discountsError } = await supabase
-          .from('discounts')
-          .select('*')
-          .eq('venue_id', venue.id)
-          .eq('is_active', true)
-          .order('created_at', { ascending: false })
-          .limit(1);
-
-        if (discountsError) {
-          console.error('Discounts fetch error:', discountsError);
-          setError('İndirim bilgisi doğrulanamadı: ' + discountsError.message);
-          setIsProcessing(false);
-          return;
-        }
-
-        if (!activeDiscounts || activeDiscounts.length === 0) {
-          setError('Bu işletmede şu an aktif bir indirim bulunmamaktadır.');
-          setIsProcessing(false);
-          return;
-        }
-
-        const matchedDiscount = activeDiscounts[0];
-        setDiscountRate(formatDiscountBadge(matchedDiscount));
-        setDiscountTitle(matchedDiscount.title || formatDiscountShort(matchedDiscount));
+      // Flaş kampanya ise direkt onaya geç
+      if (matchedCampaign) {
+        await createVisitRecord({ venue, bizQrData, campaign: matchedCampaign });
+        return;
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Giriş yapmanız gerekiyor.');
+      // Aktif tüm sabit indirimleri çek
+      const { data: activeDiscounts, error: discountsError } = await supabase
+        .from('discounts')
+        .select('*')
+        .eq('venue_id', venue.id)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
 
-      const searchParams = new URLSearchParams(location.search);
-      const ref = searchParams.get('ref');
-      let notificationId = null;
-      if (ref && ref.startsWith('notif_')) {
-        notificationId = ref.replace('notif_', '');
+      if (discountsError) {
+        console.error('Discounts fetch error:', discountsError);
+        setError('İndirim bilgisi doğrulanamadı: ' + discountsError.message);
+        setIsProcessing(false);
+        return;
       }
 
-      // Ziyareti bekliyor olarak kaydet (Puan kasiyer onaylayınca verilir)
-      const { data, error: insertError } = await supabase.from('visits').insert({
-        student_id: user.id,
-        user_id: user.id,
-        business_id: venue.id,
-        venue_id: venue.id,
-        campaign_id: campaignId,
-        business_qr: bizQrData,
-        pin_code: confirmCode.toString(),
-        status: 'bekliyor',
-        notification_id: notificationId
-      }).select().single();
+      if (!activeDiscounts || activeDiscounts.length === 0) {
+        setError('Bu işletmede şu an aktif bir indirim bulunmamaktadır.');
+        setIsProcessing(false);
+        return;
+      }
 
-      if (insertError) throw insertError;
-
-      setVisitId(data.id);
-      setStatus('bekliyor');
-      setScanResult(bizQrData);
-
-      await logSystemEvent('qr_scan_pending', user.id, venue.id, {
-        business_name: venue.name,
-        qr_data: bizQrData,
-        message: 'Öğrenci QR okuttu, onay bekliyor'
-      });
-    } catch (err) {
-      console.error('Visit recording error:', err.message);
-      setError('İşlem kaydedilemedi: ' + err.message);
-
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        await logSystemEvent('qr_scan_error', user?.id || null, bizSlug || null, {
-          qr_data: bizQrData,
-          error: err.message,
-          message: 'QR okutma sırasında hata oluştu'
+      // Tek aktif indirim varsa doğrudan onaya geç (hız korunsun)
+      if (activeDiscounts.length === 1) {
+        await createVisitRecord({
+          venue,
+          bizQrData,
+          selectedDiscount: activeDiscounts[0]
         });
-      } catch (_) {}
-    } finally {
+        return;
+      }
+
+      // Birden fazla aktif indirim varsa öğrenciye şık seçim ekranı sun
+      const sorted = [...activeDiscounts].sort((a, b) =>
+        b.is_featured === a.is_featured ? 0 : b.is_featured ? 1 : -1
+      );
+      setPendingScanContext({ venue, bizQrData });
+      setAvailableDiscounts(sorted);
+      setIsProcessing(false);
+    } catch (err) {
+      console.error('QR match error:', err.message);
+      setError('İşlem sırasında hata oluştu: ' + err.message);
       setIsProcessing(false);
     }
   };
@@ -353,6 +430,83 @@ const QRScanner = () => {
             <Loader2 size={40} className="animate-spin mb-4" />
             <p className="text-sm font-bold tracking-widest uppercase opacity-70">Hesabınız Kontrol Ediliyor...</p>
           </div>
+        ) : availableDiscounts.length > 0 && !scanResult ? (
+          <div className="w-full max-w-md bg-white rounded-[2.5rem] p-6 shadow-2xl max-h-[80vh] flex flex-col animate-in zoom-in duration-300">
+            <div className="text-center mb-4">
+              <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full mb-2">
+                <Tag size={11} /> {businessName}
+              </span>
+              <h3 className="text-xl font-black text-slate-900 tracking-tight">Hangi Fırsatı Kullanacaksın?</h3>
+              <p className="text-xs text-slate-500 font-medium mt-1">
+                Kasiyere iletmek istediğin indirimi seç
+              </p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-3 pr-1 no-scrollbar">
+              {availableDiscounts.map((disc) => {
+                const priceBased = isPriceDiscount(disc);
+                const pct = getDiscountRate(disc);
+                return (
+                  <button
+                    key={disc.id}
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() =>
+                      createVisitRecord({
+                        venue: pendingScanContext.venue,
+                        bizQrData: pendingScanContext.bizQrData,
+                        selectedDiscount: disc
+                      })
+                    }
+                    className="w-full text-left bg-slate-50 hover:bg-amber-50/70 border border-slate-200 hover:border-primary rounded-2xl p-3 flex items-center gap-3.5 transition-all active:scale-[0.98] group"
+                  >
+                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-900 shrink-0 flex items-center justify-center">
+                      {disc.image_url ? (
+                        <img src={disc.image_url} alt={disc.title} className="w-full h-full object-cover" />
+                      ) : (
+                        <Tag size={22} className="text-primary" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                        {priceBased ? (
+                          <>
+                            <span className="text-[11px] font-bold text-slate-400 line-through">
+                              {formatTRY(disc.original_price)}
+                            </span>
+                            <span className="text-sm font-black text-emerald-600">
+                              {formatTRY(disc.discounted_price)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-black bg-slate-900 text-primary px-2 py-0.5 rounded-md">
+                            %{pct} İNDİRİM
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-black text-slate-900 text-sm leading-tight truncate">
+                        {disc.title}
+                      </p>
+                      {disc.description && (
+                        <p className="text-[11px] text-slate-500 font-medium line-clamp-2 mt-0.5 leading-snug">
+                          {disc.description}
+                        </p>
+                      )}
+                    </div>
+                    <ChevronRight size={18} className="text-slate-300 group-hover:text-slate-900 shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={restartScanner}
+              className="mt-4 w-full py-3 rounded-2xl bg-slate-100 text-slate-600 font-bold text-xs uppercase tracking-widest hover:bg-slate-200 transition-colors"
+            >
+              Vazgeç ve Tekrar Tara
+            </button>
+          </div>
         ) : !scanResult ? (
           <div className="w-full max-w-sm flex flex-col items-center">
             <div className="relative w-full aspect-square max-w-[300px] rounded-[2.5rem] p-2 bg-white/5 backdrop-blur-xl border border-white/10 shadow-2xl">
@@ -378,12 +532,23 @@ const QRScanner = () => {
             </div>
             <h3 className="text-2xl font-black text-slate-900 mb-2 tracking-tight">Kasiyer Onayı Bekleniyor</h3>
             {businessName && (
-              <p className="text-xs font-black text-slate-900 uppercase tracking-widest mb-1">
-                {businessName} {discountRate ? `• ${discountRate}` : ''}
-              </p>
-            )}
-            {discountTitle && (
-              <p className="text-xs font-medium text-slate-500 mb-2">{discountTitle}</p>
+              <div className="w-full bg-amber-50 border border-amber-200/70 rounded-2xl p-3 mb-4 flex items-center gap-3 text-left">
+                {discountImage ? (
+                  <img src={discountImage} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                ) : (
+                  <div className="w-11 h-11 rounded-xl bg-slate-900 text-primary flex items-center justify-center shrink-0">
+                    <Tag size={18} />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black text-amber-700 uppercase tracking-wider truncate">
+                    {businessName} {discountRate ? `• ${discountRate}` : ''}
+                  </p>
+                  {discountTitle && (
+                    <p className="text-xs font-bold text-slate-900 truncate">{discountTitle}</p>
+                  )}
+                </div>
+              </div>
             )}
             <p className="text-slate-500 text-sm font-medium px-4 leading-relaxed mb-6">
               Lütfen aşağıdaki kodu kasa görevlisine gösterin.

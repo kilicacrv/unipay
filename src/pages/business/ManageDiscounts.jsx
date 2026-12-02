@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Tag,
   Plus,
@@ -14,7 +14,10 @@ import {
   Sparkles,
   Percent,
   Banknote,
-  ArrowRight
+  ArrowRight,
+  ImagePlus,
+  Edit3,
+  FileText
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { findBusinessVenue } from '../../lib/businessVenue';
@@ -25,12 +28,15 @@ import {
   getDiscountRate
 } from '../../lib/discountFormat';
 
+const MAX_ACTIVE_DISCOUNTS = 5;
+
 const DISCOUNT_TEMPLATES = [
   {
     id: 'classic',
     icon: Star,
     label: 'Öğrenci Klasiği',
     title: 'Tüm Menüde Geçerli Öğrenci İndirimi',
+    description: 'Haftanın her günü tüm ürünlerde geçerlidir. Başka kampanyalarla birleştirilemez.',
     discount_type: 'percentage',
     rate: 15,
     color: 'bg-emerald-100 text-emerald-600'
@@ -40,6 +46,7 @@ const DISCOUNT_TEMPLATES = [
     icon: Coffee,
     label: 'Öğrenci Kahvesi',
     title: 'Seçili Kahvelerde Öğrenci Fiyatı',
+    description: 'Orta boy Americano, Latte ve Ice Latte çeşitlerinde gün boyu geçerlidir.',
     discount_type: 'price',
     original_price: 140,
     discounted_price: 95,
@@ -50,16 +57,18 @@ const DISCOUNT_TEMPLATES = [
     icon: Cake,
     label: 'Menü Fırsatı',
     title: 'Öğrenci Menüsü Özel Fiyat',
+    description: 'Ana ürün, yan ürün ve 1 adet içecek dahildir. Masa servisinde ve gel-al siparişlerde geçerlidir.',
     discount_type: 'price',
     original_price: 260,
     discounted_price: 185,
     color: 'bg-rose-100 text-rose-600'
   },
   {
-    id: 'bring-friend',
+    id: 'happy-hour',
     icon: Users,
     label: 'Mutlu Saatler',
-    title: 'Sabah 08:00 - 11:00 Arası Tüm Menüde İndirim',
+    title: 'Hafta İçi 09:00 - 14:00 Özel İndirim',
+    description: 'Sadece hafta içi 09:00 - 14:00 saatleri arasında yapılan alışverişlerde geçerlidir.',
     discount_type: 'percentage',
     rate: 20,
     color: 'bg-blue-100 text-blue-600'
@@ -68,15 +77,57 @@ const DISCOUNT_TEMPLATES = [
 
 const INITIAL_FORM = {
   title: '',
+  description: '',
   discount_type: 'percentage',
   rate: '',
   original_price: '',
   discounted_price: '',
-  is_active: true
+  is_active: true,
+  is_featured: false
 };
+
+// Yüklemeden önce görseli optimize et (maks. 1200px JPEG)
+const compressDiscountImage = (file) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxDim = 1200;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Görsel işlenemedi.'));
+        },
+        'image/jpeg',
+        0.82
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Görsel okunamadı.'));
+    };
+    img.src = url;
+  });
 
 const ManageDiscounts = () => {
   const [showForm, setShowForm] = useState(false);
+  const [editingDiscount, setEditingDiscount] = useState(null);
   const [loading, setLoading] = useState(false);
   const [discounts, setDiscounts] = useState([]);
   const [venueId, setVenueId] = useState(null);
@@ -84,6 +135,11 @@ const ManageDiscounts = () => {
   const [success, setSuccess] = useState(false);
   const [formError, setFormError] = useState('');
   const [formData, setFormData] = useState(INITIAL_FORM);
+
+  // Image state
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     fetchBusinessVenue();
@@ -112,9 +168,102 @@ const ManageDiscounts = () => {
       .from('discounts')
       .select('*')
       .eq('venue_id', vid)
+      .order('is_featured', { ascending: false })
       .order('created_at', { ascending: false });
-    if (!error && data) setDiscounts(data);
+
+    if (error) {
+      // is_featured sütunu henüz yoksa fallback sıralama
+      const { data: fallbackData } = await supabase
+        .from('discounts')
+        .select('*')
+        .eq('venue_id', vid)
+        .order('created_at', { ascending: false });
+      if (fallbackData) setDiscounts(fallbackData);
+    } else if (data) {
+      setDiscounts(data);
+    }
     setFetching(false);
+  };
+
+  const activeCount = discounts.filter((d) => d.is_active !== false).length;
+
+  const openCreateForm = () => {
+    setEditingDiscount(null);
+    setFormError('');
+    setFormData({
+      ...INITIAL_FORM,
+      is_active: activeCount < MAX_ACTIVE_DISCOUNTS,
+      is_featured: discounts.length === 0
+    });
+    setImageFile(null);
+    setImagePreview(null);
+    setShowForm(true);
+  };
+
+  const openEditForm = (discount) => {
+    setEditingDiscount(discount);
+    setFormError('');
+    const priceBased = isPriceDiscount(discount);
+    setFormData({
+      title: discount.title || '',
+      description: discount.description || '',
+      discount_type: priceBased ? 'price' : 'percentage',
+      rate: discount.rate ? String(discount.rate) : '',
+      original_price: discount.original_price ? String(discount.original_price) : '',
+      discounted_price: discount.discounted_price ? String(discount.discounted_price) : '',
+      is_active: discount.is_active !== false,
+      is_featured: Boolean(discount.is_featured)
+    });
+    setImageFile(null);
+    setImagePreview(discount.image_url || null);
+    setShowForm(true);
+  };
+
+  const handleImageSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setFormError('Lütfen geçerli bir görsel dosyası seçin (JPG, PNG, WEBP).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setFormError('Görsel boyutu en fazla 10MB olmalıdır.');
+      return;
+    }
+    setFormError('');
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
+
+  const uploadDiscountImage = async (file, vid) => {
+    const compressed = await compressDiscountImage(file);
+    const filePath = `${vid}/${Date.now()}.jpg`;
+
+    // Önce discount-images bucket'ına yükle, yoksa business-assets'e fallback yap
+    const firstTry = await supabase.storage
+      .from('discount-images')
+      .upload(filePath, compressed, { contentType: 'image/jpeg' });
+
+    if (!firstTry.error) {
+      const { data: { publicUrl } } = supabase.storage
+        .from('discount-images')
+        .getPublicUrl(filePath);
+      return publicUrl;
+    }
+
+    const fallbackPath = `discounts/${filePath}`;
+    const secondTry = await supabase.storage
+      .from('business-assets')
+      .upload(fallbackPath, compressed, { contentType: 'image/jpeg' });
+
+    if (secondTry.error) {
+      throw new Error('Görsel yüklenemedi: ' + (firstTry.error?.message || secondTry.error?.message));
+    }
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('business-assets')
+      .getPublicUrl(fallbackPath);
+    return publicUrl;
   };
 
   const applyTemplate = (t) => {
@@ -123,6 +272,7 @@ const ManageDiscounts = () => {
       setFormData({
         ...formData,
         title: t.title,
+        description: t.description,
         discount_type: 'price',
         rate: '',
         original_price: String(t.original_price),
@@ -132,6 +282,7 @@ const ManageDiscounts = () => {
       setFormData({
         ...formData,
         title: t.title,
+        description: t.description,
         discount_type: 'percentage',
         rate: String(t.rate),
         original_price: '',
@@ -149,9 +300,31 @@ const ManageDiscounts = () => {
       return;
     }
 
+    // Zorunlu görsel kontrolü
+    if (!imageFile && !imagePreview) {
+      setFormError('Lütfen indiriminizi temsil eden bir ürün veya mekan görseli ekleyin (zorunlu).');
+      return;
+    }
+
+    // Zorunlu açıklama kontrolü
+    const cleanDesc = formData.description.trim();
+    if (cleanDesc.length < 10) {
+      setFormError('Kafa karışıklığını önlemek için lütfen en az 10 karakterlik net bir indirim açıklaması yazın.');
+      return;
+    }
+
+    // Maksimum aktif indirim sınırı kontrolü
+    const wasAlreadyActive = editingDiscount && editingDiscount.is_active !== false;
+    if (formData.is_active && !wasAlreadyActive && activeCount >= MAX_ACTIVE_DISCOUNTS) {
+      setFormError(`Aynı anda en fazla ${MAX_ACTIVE_DISCOUNTS} aktif indirim yayınlayabilirsiniz. Yeni birini aktif etmek için önce mevcutlardan birini pasife alın.`);
+      return;
+    }
+
     let payload = {
       title: formData.title.trim(),
+      description: cleanDesc,
       is_active: formData.is_active,
+      is_featured: formData.is_featured,
       venue_id: venueId,
       discount_type: formData.discount_type
     };
@@ -169,12 +342,11 @@ const ManageDiscounts = () => {
         return;
       }
 
-      const calculatedRate = calculateSavingsPercent(orig, disc);
       payload = {
         ...payload,
         original_price: orig,
         discounted_price: disc,
-        rate: calculatedRate
+        rate: calculateSavingsPercent(orig, disc)
       };
     } else {
       const parsedRate = parseInt(formData.rate, 10);
@@ -192,21 +364,53 @@ const ManageDiscounts = () => {
 
     setLoading(true);
     try {
-      const { error } = await supabase.from('discounts').insert(payload);
-      if (error) {
-        if (error.message?.includes('discount_type') || error.message?.includes('original_price')) {
-          throw new Error('Veritabanında fiyat sütunları eksik. Lütfen Supabase üzerinde setup_discounts_upgrade.sql dosyasını çalıştırın.');
+      let finalImageUrl = editingDiscount?.image_url || null;
+      if (imageFile) {
+        finalImageUrl = await uploadDiscountImage(imageFile, venueId);
+      }
+      payload.image_url = finalImageUrl;
+
+      // Eğer vitrinde öne çıkar seçildiyse diğer indirimlerin is_featured'ını kapat
+      if (payload.is_featured) {
+        await supabase
+          .from('discounts')
+          .update({ is_featured: false })
+          .eq('venue_id', venueId);
+      }
+
+      let dbError = null;
+      if (editingDiscount) {
+        const res = await supabase
+          .from('discounts')
+          .update(payload)
+          .eq('id', editingDiscount.id);
+        dbError = res.error;
+      } else {
+        const res = await supabase.from('discounts').insert(payload);
+        dbError = res.error;
+      }
+
+      if (dbError) {
+        if (
+          dbError.message?.includes('description') ||
+          dbError.message?.includes('image_url') ||
+          dbError.message?.includes('is_featured')
+        ) {
+          throw new Error('Veritabanı sütunları eksik. Lütfen Supabase üzerinde setup_multi_discounts.sql dosyasını çalıştırın.');
         }
-        throw error;
+        throw dbError;
       }
 
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
         setShowForm(false);
+        setEditingDiscount(null);
         setFormData(INITIAL_FORM);
+        setImageFile(null);
+        setImagePreview(null);
         fetchDiscounts(venueId);
-      }, 1500);
+      }, 1300);
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -215,12 +419,34 @@ const ManageDiscounts = () => {
   };
 
   const toggleActive = async (discount) => {
+    const nextActive = !discount.is_active;
+    if (nextActive && activeCount >= MAX_ACTIVE_DISCOUNTS) {
+      alert(`Aynı anda en fazla ${MAX_ACTIVE_DISCOUNTS} aktif indirim yayınlayabilirsiniz.`);
+      return;
+    }
     const { error } = await supabase
       .from('discounts')
-      .update({ is_active: !discount.is_active })
+      .update({ is_active: nextActive })
       .eq('id', discount.id);
     if (error) {
       alert('Durum güncellenemedi: ' + error.message);
+      return;
+    }
+    fetchDiscounts(venueId);
+  };
+
+  const handleSetFeatured = async (discount) => {
+    if (!venueId) return;
+    await supabase
+      .from('discounts')
+      .update({ is_featured: false })
+      .eq('venue_id', venueId);
+    const { error } = await supabase
+      .from('discounts')
+      .update({ is_featured: true })
+      .eq('id', discount.id);
+    if (error) {
+      alert('Öne çıkarılamadı: ' + error.message);
       return;
     }
     fetchDiscounts(venueId);
@@ -246,15 +472,21 @@ const ManageDiscounts = () => {
     <div className="max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 mb-1">Sabit İndirimlerim</h1>
-          <p className="text-slate-500 font-medium text-sm">Yüzde (%) veya önceki/yeni fiyat (₺) bazlı indirimlerinizi yönetin.</p>
+          <div className="flex items-center gap-3 mb-1">
+            <h1 className="text-2xl font-bold text-slate-900">İndirimlerim</h1>
+            {venueId && (
+              <span className="text-[11px] font-black px-3 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                {activeCount} / {MAX_ACTIVE_DISCOUNTS} Aktif
+              </span>
+            )}
+          </div>
+          <p className="text-slate-500 font-medium text-sm">
+            Birden fazla yüzde (%) veya net fiyat (₺) kampanyası oluşturun; görsel ve açıklama ile öğrencilerin aklında soru işareti bırakmayın.
+          </p>
         </div>
         <button
-          onClick={() => {
-            setFormError('');
-            setShowForm(true);
-          }}
-          className="bg-slate-900 text-white px-6 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors shadow-sm"
+          onClick={openCreateForm}
+          className="bg-slate-900 text-white px-6 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors shadow-sm shrink-0"
         >
           <Plus size={18} /> Yeni İndirim Ekle
         </button>
@@ -287,57 +519,110 @@ const ManageDiscounts = () => {
             const pct = getDiscountRate(discount);
 
             return (
-              <div key={discount.id} className="bg-white rounded-[2.5rem] border border-slate-200 overflow-hidden shadow-sm group hover:shadow-xl transition-all flex flex-col">
-                <div className="p-8 bg-slate-900 relative overflow-hidden flex-1">
-                  <div className="relative z-10">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <p className="text-[10px] font-black text-primary/80 uppercase tracking-widest">
-                        {priceBased ? 'Özel Fiyat Fırsatı' : 'Öğrenciye Özel'}
-                      </p>
-                      {priceBased && pct > 0 && (
-                        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-400/20 text-[10px] font-black px-2 py-0.5 rounded-full">
-                          %{pct} TASARRUF
-                        </span>
-                      )}
+              <div
+                key={discount.id}
+                className={`bg-white rounded-[2.25rem] border overflow-hidden shadow-sm group hover:shadow-xl transition-all flex flex-col ${
+                  discount.is_featured ? 'border-primary ring-2 ring-primary/20' : 'border-slate-200'
+                }`}
+              >
+                {/* Deal Image Header */}
+                <div className="relative h-48 bg-slate-900 overflow-hidden">
+                  {discount.image_url ? (
+                    <img
+                      src={discount.image_url}
+                      alt={discount.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950 flex items-center justify-center text-white/20">
+                      <Tag size={44} />
                     </div>
-                    <h3 className="font-bold text-white text-lg leading-tight mb-5">{discount.title}</h3>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
 
+                  {/* Top Badges */}
+                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSetFeatured(discount)}
+                      title="Ana vitrinde öne çıkar"
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-black flex items-center gap-1 backdrop-blur-md transition-all ${
+                        discount.is_featured
+                          ? 'bg-primary text-slate-950 shadow-md'
+                          : 'bg-black/50 text-white/80 hover:bg-black/70'
+                      }`}
+                    >
+                      <Star size={11} fill={discount.is_featured ? 'currentColor' : 'none'} />
+                      {discount.is_featured ? 'Vitrin Fırsatı' : 'Öne Çıkar'}
+                    </button>
+
+                    {priceBased && pct > 0 && (
+                      <span className="bg-emerald-500 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md">
+                        %{pct} TASARRUF
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Bottom Price / Rate Overlay */}
+                  <div className="absolute bottom-4 left-5 right-5">
                     {priceBased ? (
-                      <div className="flex items-baseline gap-3 flex-wrap">
-                        <span className="text-lg font-bold text-slate-400 line-through decoration-rose-400/80 decoration-2">
+                      <div className="flex items-baseline gap-2.5 flex-wrap">
+                        <span className="text-base font-bold text-slate-300 line-through decoration-rose-400 decoration-2">
                           {formatTRY(discount.original_price)}
                         </span>
-                        <ArrowRight size={16} className="text-primary shrink-0" />
-                        <span className="text-4xl font-black text-primary tracking-tighter leading-none">
+                        <ArrowRight size={14} className="text-primary shrink-0" />
+                        <span className="text-3xl font-black text-primary tracking-tight leading-none">
                           {formatTRY(discount.discounted_price)}
                         </span>
                       </div>
                     ) : (
-                      <span className="text-4xl font-black text-white tracking-tighter leading-none">
-                        %{pct}
+                      <span className="text-3xl font-black text-primary tracking-tight leading-none">
+                        %{pct} İNDİRİM
                       </span>
                     )}
                   </div>
-                  <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-primary/10 rounded-full blur-2xl" />
                 </div>
-                <div className="p-6 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => toggleActive(discount)}
-                      className={`w-12 h-6 rounded-full relative transition-colors ${discount.is_active ? 'bg-emerald-500' : 'bg-slate-200'}`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-all ${discount.is_active ? 'left-7' : 'left-1'}`} />
-                    </button>
-                    <span className={`text-xs font-black uppercase tracking-widest ${discount.is_active ? 'text-emerald-600' : 'text-slate-400'}`}>
-                      {discount.is_active ? 'Aktif' : 'Pasif'}
-                    </span>
+
+                {/* Title & Description */}
+                <div className="p-5 flex-1 flex flex-col">
+                  <h3 className="font-black text-slate-900 text-base leading-snug mb-1.5">
+                    {discount.title}
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium leading-relaxed line-clamp-3 mb-4">
+                    {discount.description || 'Açıklama eklenmemiş — düzenleyerek geçerlilik koşullarını ekleyebilirsiniz.'}
+                  </p>
+
+                  {/* Footer Controls */}
+                  <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => toggleActive(discount)}
+                        className={`w-11 h-6 rounded-full relative transition-colors ${discount.is_active ? 'bg-emerald-500' : 'bg-slate-200'}`}
+                      >
+                        <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-all ${discount.is_active ? 'left-6' : 'left-1'}`} />
+                      </button>
+                      <span className={`text-[11px] font-black uppercase tracking-wider ${discount.is_active ? 'text-emerald-600' : 'text-slate-400'}`}>
+                        {discount.is_active ? 'Aktif' : 'Pasif'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => openEditForm(discount)}
+                        className="w-9 h-9 bg-slate-100 text-slate-600 rounded-xl flex items-center justify-center hover:bg-slate-900 hover:text-white transition-all"
+                        title="Düzenle"
+                      >
+                        <Edit3 size={15} />
+                      </button>
+                      <button
+                        onClick={() => deleteDiscount(discount.id)}
+                        className="w-9 h-9 bg-rose-50 text-rose-400 rounded-xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all"
+                        title="Sil"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => deleteDiscount(discount.id)}
-                    className="w-10 h-10 bg-rose-50 text-rose-400 rounded-xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all"
-                  >
-                    <Trash2 size={16} />
-                  </button>
                 </div>
               </div>
             );
@@ -345,13 +630,13 @@ const ManageDiscounts = () => {
 
           {/* Empty State */}
           {!fetching && discounts.length === 0 && venueId && (
-            <div className="col-span-full py-20 text-center">
-              <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 border-dashed">
+            <div className="col-span-full py-12 text-center">
+              <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 border-dashed">
                 <Tag size={48} className="mx-auto text-slate-300 mb-4" />
                 <h3 className="text-lg font-bold text-slate-900 mb-2">Henüz İndirim Yok</h3>
-                <p className="text-slate-400 font-medium text-sm mb-6">İlk indiriminizi oluşturun, öğrencilere özel avantajlar sunun.</p>
+                <p className="text-slate-400 font-medium text-sm mb-6">İlk indiriminizi görseli ve açıklamasıyla oluşturun, öğrencilere net fırsatlar sunun.</p>
                 <button
-                  onClick={() => setShowForm(true)}
+                  onClick={openCreateForm}
                   className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold inline-flex items-center gap-2 hover:bg-slate-800 transition-all"
                 >
                   <Plus size={20} /> İlk İndirimi Ekle
@@ -369,9 +654,10 @@ const ManageDiscounts = () => {
 
           <div className="relative w-full max-w-lg mx-auto md:mx-0 md:absolute md:right-0 md:inset-y-0 bg-white shadow-2xl flex flex-col rounded-t-[2rem] md:rounded-none md:rounded-l-[2rem] max-h-[92vh] md:max-h-none overflow-hidden animate-in slide-in-from-bottom-full md:slide-in-from-right-full duration-300">
 
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white/80 backdrop-blur-md z-10">
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white/90 backdrop-blur-md z-10">
               <h2 className="text-xl font-bold flex items-center gap-2">
-                <Tag size={20} className="text-primary" /> Yeni İndirim
+                <Tag size={20} className="text-primary" />
+                {editingDiscount ? 'İndirimi Düzenle' : 'Yeni İndirim Oluştur'}
               </h2>
               <button onClick={() => setShowForm(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition-colors">
                 <X size={18} />
@@ -380,83 +666,54 @@ const ManageDiscounts = () => {
 
             <div className="flex-1 overflow-y-auto no-scrollbar p-6 md:p-8">
               {success ? (
-                <div className="text-center py-10">
+                <div className="text-center py-12">
                   <div className="w-16 h-16 bg-emerald-100 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-4">
                     <CheckCircle size={32} />
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">Başarılı!</h3>
-                  <p className="text-slate-500 font-medium">İndiriminiz anında yayına alındı.</p>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                    {editingDiscount ? 'Güncellendi!' : 'Başarılı!'}
+                  </h3>
+                  <p className="text-slate-500 font-medium">
+                    {editingDiscount ? 'İndirim değişiklikleriniz kaydedildi.' : 'İndiriminiz görseli ve açıklamasıyla yayına alındı.'}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-6">
 
-                  {/* Templates Section */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-3">
-                      <Sparkles size={16} className="text-amber-500" />
-                      <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Hazır Şablonlar</h3>
-                    </div>
+                  {/* Templates Section (only on create) */}
+                  {!editingDiscount && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-3">
+                        <Sparkles size={16} className="text-amber-500" />
+                        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Hazır Şablonlar</h3>
+                      </div>
 
-                    <div className="flex overflow-x-auto gap-3 pb-2 -mx-6 px-6 md:mx-0 md:px-0 snap-x no-scrollbar">
-                      {DISCOUNT_TEMPLATES.map(t => {
-                        const Icon = t.icon;
-                        const isSelected = formData.title === t.title;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => applyTemplate(t)}
-                            className={`flex-none w-[148px] snap-start p-4 rounded-2xl border-2 transition-all text-left ${isSelected ? 'border-slate-900 bg-slate-900 shadow-lg' : 'border-slate-100 bg-white hover:border-slate-200'}`}
-                          >
-                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2.5 ${isSelected ? 'bg-white/20 text-white' : t.color}`}>
-                              <Icon size={18} />
-                            </div>
-                            <h4 className={`text-xs font-bold leading-tight mb-1 ${isSelected ? 'text-white' : 'text-slate-900'}`}>{t.label}</h4>
-                            <p className={`text-[10px] font-bold ${isSelected ? 'text-primary' : 'text-slate-500'}`}>
-                              {t.discount_type === 'price'
-                                ? `${t.original_price}₺ → ${t.discounted_price}₺`
-                                : `%${t.rate} Önerilen`}
-                            </p>
-                          </button>
-                        );
-                      })}
+                      <div className="flex overflow-x-auto gap-3 pb-2 -mx-6 px-6 md:mx-0 md:px-0 snap-x no-scrollbar">
+                        {DISCOUNT_TEMPLATES.map(t => {
+                          const Icon = t.icon;
+                          const isSelected = formData.title === t.title;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => applyTemplate(t)}
+                              className={`flex-none w-[148px] snap-start p-4 rounded-2xl border-2 transition-all text-left ${isSelected ? 'border-slate-900 bg-slate-900 shadow-lg' : 'border-slate-100 bg-white hover:border-slate-200'}`}
+                            >
+                              <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2.5 ${isSelected ? 'bg-white/20 text-white' : t.color}`}>
+                                <Icon size={18} />
+                              </div>
+                              <h4 className={`text-xs font-bold leading-tight mb-1 ${isSelected ? 'text-white' : 'text-slate-900'}`}>{t.label}</h4>
+                              <p className={`text-[10px] font-bold ${isSelected ? 'text-primary' : 'text-slate-500'}`}>
+                                {t.discount_type === 'price'
+                                  ? `${t.original_price}₺ → ${t.discounted_price}₺`
+                                  : `%${t.rate} Önerilen`}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Discount Type Switcher */}
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">İndirim Türü</label>
-                    <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFormError('');
-                          setFormData({ ...formData, discount_type: 'percentage' });
-                        }}
-                        className={`py-3 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all ${
-                          formData.discount_type === 'percentage'
-                            ? 'bg-slate-900 text-white shadow-md'
-                            : 'text-slate-500 hover:text-slate-900'
-                        }`}
-                      >
-                        <Percent size={15} /> Yüzde (%)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFormError('');
-                          setFormData({ ...formData, discount_type: 'price' });
-                        }}
-                        className={`py-3 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all ${
-                          formData.discount_type === 'price'
-                            ? 'bg-slate-900 text-white shadow-md'
-                            : 'text-slate-500 hover:text-slate-900'
-                        }`}
-                      >
-                        <Banknote size={15} /> Eski / Yeni Fiyat (₺)
-                      </button>
-                    </div>
-                  </div>
+                  )}
 
                   {formError && (
                     <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-2.5 text-rose-700 text-xs font-bold">
@@ -466,12 +723,114 @@ const ManageDiscounts = () => {
                   )}
 
                   <form onSubmit={handleSubmit} className="space-y-5">
+                    {/* ZORUNLU GÖRSEL YÜKLEME */}
                     <div>
-                      <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">İndirim Başlığı / Ürün Adı</label>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                          İndirim / Ürün Görseli <span className="text-rose-500">* Zorunlu</span>
+                        </label>
+                        {imagePreview && (
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="text-[10px] font-black text-amber-600 hover:underline uppercase tracking-wider"
+                          >
+                            Görseli Değiştir
+                          </button>
+                        )}
+                      </div>
+
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageSelect}
+                        className="hidden"
+                      />
+
+                      {imagePreview ? (
+                        <div className="relative rounded-2xl overflow-hidden h-44 border-2 border-slate-200 bg-slate-900 group">
+                          <img
+                            src={imagePreview}
+                            alt="İndirim önizleme"
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setImageFile(null);
+                              setImagePreview(null);
+                              if (fileInputRef.current) fileInputRef.current.value = '';
+                            }}
+                            className="absolute top-3 right-3 w-8 h-8 bg-black/60 text-white rounded-full flex items-center justify-center hover:bg-rose-600 transition-colors"
+                            title="Görseli kaldır"
+                          >
+                            <X size={16} />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="w-full h-40 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-amber-50/40 hover:border-primary flex flex-col items-center justify-center gap-2 transition-all group"
+                        >
+                          <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center text-slate-400 group-hover:text-amber-500 transition-colors">
+                            <ImagePlus size={22} />
+                          </div>
+                          <div className="text-center px-4">
+                            <p className="text-xs font-black text-slate-700">Ürünün veya Fırsatın Fotoğrafını Yükle</p>
+                            <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                              Gerçek ürün fotoğrafı öğrencilerin ilgisini 3 kat artırır
+                            </p>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* İndirim Türü Seçici */}
+                    <div>
+                      <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">İndirim Türü</label>
+                      <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormError('');
+                            setFormData({ ...formData, discount_type: 'percentage' });
+                          }}
+                          className={`py-3 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all ${
+                            formData.discount_type === 'percentage'
+                              ? 'bg-slate-900 text-white shadow-md'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`}
+                        >
+                          <Percent size={15} /> Yüzde (%)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormError('');
+                            setFormData({ ...formData, discount_type: 'price' });
+                          }}
+                          className={`py-3 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all ${
+                            formData.discount_type === 'price'
+                              ? 'bg-slate-900 text-white shadow-md'
+                              : 'text-slate-500 hover:text-slate-900'
+                          }`}
+                        >
+                          <Banknote size={15} /> Eski / Yeni Fiyat (₺)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Başlık */}
+                    <div>
+                      <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">
+                        İndirim Başlığı / Ürün Adı <span className="text-rose-500">*</span>
+                      </label>
                       <input
                         type="text"
                         required
-                        className="w-full px-5 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:border-primary/30 focus:ring-4 focus:ring-primary/10 font-bold text-slate-900 outline-none transition-all"
+                        className="w-full px-5 py-4 rounded-2xl bg-slate-50 border border-slate-200/80 focus:border-primary/40 focus:ring-4 focus:ring-primary/10 font-bold text-slate-900 outline-none transition-all"
                         placeholder={
                           formData.discount_type === 'price'
                             ? 'Örn: Ice Latte veya Tavuk Burger Menü'
@@ -482,9 +841,35 @@ const ManageDiscounts = () => {
                       />
                     </div>
 
+                    {/* ZORUNLU AÇIKLAMA / KOŞULLAR */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1">
+                          <FileText size={11} /> İndirim Açıklaması &amp; Koşullar <span className="text-rose-500">* Zorunlu</span>
+                        </label>
+                        <span className="text-[10px] font-bold text-slate-400">
+                          {formData.description.length}/220
+                        </span>
+                      </div>
+                      <textarea
+                        rows={3}
+                        required
+                        minLength={10}
+                        maxLength={220}
+                        className="w-full px-4 py-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 focus:border-primary/40 focus:ring-4 focus:ring-primary/10 font-medium text-sm text-slate-900 outline-none transition-all resize-none leading-relaxed"
+                        placeholder="Örn: Sadece orta boy soğuk kahvelerde, hafta içi 09:00-18:00 arası geçerlidir. Diğer kampanyalarla birleştirilemez."
+                        value={formData.description}
+                        onChange={(e) => setFormData({ ...formData, description: e.target.value.slice(0, 220) })}
+                      />
+                      <p className="text-[10px] text-slate-400 font-medium mt-1 ml-1">
+                        Hangi ürünlerde, hangi gün/saatlerde geçerli olduğunu net yazın ki kasada kafa karışıklığı olmasın.
+                      </p>
+                    </div>
+
+                    {/* Oran veya Fiyat Alanları */}
                     {formData.discount_type === 'percentage' ? (
                       <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">İndirim Oranı (%)</label>
+                        <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">İndirim Oranı (%)</label>
                         <div className="relative">
                           <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">%</span>
                           <input
@@ -492,7 +877,7 @@ const ManageDiscounts = () => {
                             required
                             min="1"
                             max="100"
-                            className="w-full pl-10 pr-5 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:border-primary/30 focus:ring-4 focus:ring-primary/10 font-bold text-slate-900 outline-none transition-all"
+                            className="w-full pl-10 pr-5 py-4 rounded-2xl bg-slate-50 border border-slate-200/80 focus:border-primary/40 focus:ring-4 focus:ring-primary/10 font-bold text-slate-900 outline-none transition-all"
                             placeholder="Örn: 20"
                             value={formData.rate}
                             onChange={(e) => setFormData({ ...formData, rate: e.target.value })}
@@ -503,14 +888,14 @@ const ManageDiscounts = () => {
                       <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Önceki Fiyat (₺)</label>
+                            <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Önceki Fiyat (₺)</label>
                             <div className="relative">
                               <input
                                 type="number"
                                 step="0.01"
                                 min="1"
                                 required
-                                className="w-full pl-4 pr-9 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:border-primary/30 focus:ring-4 focus:ring-primary/10 font-bold text-slate-900 outline-none transition-all"
+                                className="w-full pl-4 pr-9 py-4 rounded-2xl bg-slate-50 border border-slate-200/80 focus:border-primary/40 focus:ring-4 focus:ring-primary/10 font-bold text-slate-900 outline-none transition-all"
                                 placeholder="Örn: 150"
                                 value={formData.original_price}
                                 onChange={(e) => setFormData({ ...formData, original_price: e.target.value })}
@@ -519,14 +904,14 @@ const ManageDiscounts = () => {
                             </div>
                           </div>
                           <div>
-                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Öğrenci Fiyatı (₺)</label>
+                            <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Öğrenci Fiyatı (₺)</label>
                             <div className="relative">
                               <input
                                 type="number"
                                 step="0.01"
                                 min="1"
                                 required
-                                className="w-full pl-4 pr-9 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:border-primary/30 focus:ring-4 focus:ring-primary/10 font-bold text-emerald-700 outline-none transition-all"
+                                className="w-full pl-4 pr-9 py-4 rounded-2xl bg-slate-50 border border-slate-200/80 focus:border-primary/40 focus:ring-4 focus:ring-primary/10 font-bold text-emerald-700 outline-none transition-all"
                                 placeholder="Örn: 99"
                                 value={formData.discounted_price}
                                 onChange={(e) => setFormData({ ...formData, discounted_price: e.target.value })}
@@ -536,7 +921,6 @@ const ManageDiscounts = () => {
                           </div>
                         </div>
 
-                        {/* Live Preview Card */}
                         {previewSavingsTL > 0 && (
                           <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
                             <div>
@@ -564,18 +948,40 @@ const ManageDiscounts = () => {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between p-5 bg-slate-50 border border-slate-100 rounded-2xl">
-                      <div>
-                        <p className="font-bold text-slate-900 text-sm">Hemen Yayınla</p>
-                        <p className="text-[10px] text-slate-400 font-medium mt-0.5">Ekledikten sonra anında aktif olsun</p>
+                    {/* Toggles */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl">
+                        <div>
+                          <p className="font-bold text-slate-900 text-sm">Aktif Olarak Yayınla</p>
+                          <p className="text-[10px] text-slate-400 font-medium mt-0.5">Öğrenciler bu fırsatı hemen görebilsin</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, is_active: !formData.is_active })}
+                          className={`w-13 h-7 rounded-full relative transition-colors px-1 ${formData.is_active ? 'bg-emerald-500' : 'bg-slate-200'}`}
+                          style={{ width: '52px' }}
+                        >
+                          <div className={`w-5 h-5 bg-white rounded-full shadow-sm transition-transform ${formData.is_active ? 'translate-x-6' : 'translate-x-0'}`} />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, is_active: !formData.is_active })}
-                        className={`w-14 h-7 rounded-full relative transition-colors ${formData.is_active ? 'bg-emerald-500' : 'bg-slate-200'}`}
-                      >
-                        <div className={`absolute top-1 w-5 h-5 bg-white rounded-full shadow-sm transition-all ${formData.is_active ? 'left-8' : 'left-1'}`} />
-                      </button>
+
+                      <div className="flex items-center justify-between p-4 bg-amber-50/60 border border-amber-200/60 rounded-2xl">
+                        <div>
+                          <p className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                            <Star size={14} className="text-amber-500 fill-amber-500" />
+                            Vitrinde Öne Çıkar
+                          </p>
+                          <p className="text-[10px] text-slate-500 font-medium mt-0.5">Mekan kartında ilk gösterilecek ana fırsat olsun</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, is_featured: !formData.is_featured })}
+                          className={`h-7 rounded-full relative transition-colors px-1 ${formData.is_featured ? 'bg-amber-500' : 'bg-slate-200'}`}
+                          style={{ width: '52px' }}
+                        >
+                          <div className={`w-5 h-5 bg-white rounded-full shadow-sm transition-transform ${formData.is_featured ? 'translate-x-6' : 'translate-x-0'}`} />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="pt-2 flex gap-3">
@@ -592,7 +998,7 @@ const ManageDiscounts = () => {
                         className="flex-1 bg-slate-900 text-white px-6 py-4 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-all disabled:opacity-50"
                       >
                         {loading ? <Loader2 className="animate-spin" size={20} /> : <Sparkles size={20} />}
-                        İndirimi Yayınla
+                        {editingDiscount ? 'Değişiklikleri Kaydet' : 'İndirimi Yayınla'}
                       </button>
                     </div>
                   </form>

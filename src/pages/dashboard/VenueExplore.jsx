@@ -3,7 +3,7 @@ import { Search, Navigation, Star, User, Loader2, Heart, MapPin, Store, Coffee, 
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
-import { formatDiscountShort } from '../../lib/discountFormat';
+import { formatDiscountShort, pickPrimaryDiscount } from '../../lib/discountFormat';
 import { getVenueMapsUrl } from '../../lib/mapsUrl';
 
 /* ── Category icons ── */
@@ -65,9 +65,16 @@ const VenueCard = ({ venue, isFavorite, onToggleFavorite, onClick }) => (
 
         {/* Discount badge */}
         {venue.discount && (
-          <div className="mt-2 inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/60 text-emerald-700 px-2 py-0.5 rounded-lg">
-            <Sparkles size={9} />
-            <span className="text-[10px] font-black">{venue.discount}</span>
+          <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+            <div className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/60 text-emerald-700 px-2 py-0.5 rounded-lg">
+              <Sparkles size={9} />
+              <span className="text-[10px] font-black">{venue.discount}</span>
+            </div>
+            {venue.extraDiscountCount > 0 && (
+              <span className="text-[9px] font-black bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md">
+                +{venue.extraDiscountCount} fırsat
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -119,11 +126,11 @@ const VenueExplore = () => {
     const { data: venueData } = await query;
     if (venueData) {
       const enriched = venueData.map(v => {
-        const activeDiscounts = (v.discounts || []).filter(d => d.is_active !== false);
-        const primary = activeDiscounts[0];
+        const { primary, extraCount } = pickPrimaryDiscount(v.discounts);
         return {
           ...v,
-          discount: primary ? formatDiscountShort(primary) : v.discount
+          discount: primary ? formatDiscountShort(primary) : v.discount,
+          extraDiscountCount: extraCount
         };
       });
       setVenues(enriched);

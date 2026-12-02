@@ -39,9 +39,15 @@ const VenueDetail = () => {
       .from('discounts')
       .select('*')
       .eq('venue_id', id)
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .order('created_at', { ascending: false });
 
-    if (!discountError) setDiscounts(discountData);
+    if (!discountError && discountData) {
+      const sorted = [...discountData].sort((a, b) =>
+        Boolean(b.is_featured) === Boolean(a.is_featured) ? 0 : b.is_featured ? 1 : -1
+      );
+      setDiscounts(sorted);
+    }
 
     // Fetch Reviews
     const { data: revData } = await supabase
@@ -225,39 +231,69 @@ const VenueDetail = () => {
               const priceBased = isPriceDiscount(discount);
               const pct = getDiscountRate(discount);
               return (
-                <div key={discount.id} className="group bg-slate-900 rounded-[2rem] p-6 text-white flex items-center justify-between gap-4 border border-white/5 shadow-2xl relative overflow-hidden">
-                  <div className="relative z-10 min-w-0">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <p className="text-[10px] font-black text-primary uppercase tracking-widest opacity-80">
-                        {priceBased ? 'Özel Fiyat' : 'Öğrenciye Özel'}
-                      </p>
+                <div key={discount.id} className="group bg-slate-900 rounded-[2rem] text-white border border-white/5 shadow-2xl relative overflow-hidden">
+                  {discount.image_url && (
+                    <div className="relative h-40 w-full overflow-hidden">
+                      <img
+                        src={discount.image_url}
+                        alt={discount.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/20 to-transparent" />
+                      {discount.is_featured && (
+                        <span className="absolute top-3 left-3 bg-primary text-slate-950 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full shadow-md">
+                          Öne Çıkan Fırsat
+                        </span>
+                      )}
                       {priceBased && pct > 0 && (
-                        <span className="bg-emerald-500/20 text-emerald-300 text-[9px] font-black px-2 py-0.5 rounded-full">
+                        <span className="absolute top-3 right-3 bg-emerald-500 text-white text-[9px] font-black px-2.5 py-1 rounded-full shadow-md">
                           %{pct} TASARRUF
                         </span>
                       )}
                     </div>
-                    <h3 className="text-base font-bold tracking-tight group-hover:text-primary transition-colors">{discount.title}</h3>
-                  </div>
-                  <div className="text-right relative z-10 shrink-0">
-                    {priceBased ? (
-                      <>
-                        <p className="text-xs font-bold text-slate-400 line-through decoration-rose-400/80 leading-none mb-1">
-                          {formatTRY(discount.original_price)}
+                  )}
+
+                  <div className="p-6 flex items-start justify-between gap-4 relative z-10">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <p className="text-[10px] font-black text-primary uppercase tracking-widest opacity-90">
+                          {priceBased ? 'Özel Fiyat' : 'Öğrenciye Özel'}
                         </p>
-                        <p className="text-3xl font-black text-primary leading-none">
-                          {formatTRY(discount.discounted_price)}
+                        {!discount.image_url && priceBased && pct > 0 && (
+                          <span className="bg-emerald-500/20 text-emerald-300 text-[9px] font-black px-2 py-0.5 rounded-full">
+                            %{pct} TASARRUF
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-base font-bold tracking-tight group-hover:text-primary transition-colors">
+                        {discount.title}
+                      </h3>
+                      {discount.description && (
+                        <p className="text-xs text-slate-300/90 font-medium leading-relaxed mt-2">
+                          {discount.description}
                         </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-3xl font-black text-white leading-none">%{pct}</p>
-                        <p className="text-[8px] font-black text-white/30 uppercase tracking-tighter mt-1">İNDİRİM</p>
-                      </>
-                    )}
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      {priceBased ? (
+                        <>
+                          <p className="text-xs font-bold text-slate-400 line-through decoration-rose-400/80 leading-none mb-1">
+                            {formatTRY(discount.original_price)}
+                          </p>
+                          <p className="text-3xl font-black text-primary leading-none">
+                            {formatTRY(discount.discounted_price)}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-3xl font-black text-white leading-none">%{pct}</p>
+                          <p className="text-[8px] font-black text-white/30 uppercase tracking-tighter mt-1">İNDİRİM</p>
+                        </>
+                      )}
+                    </div>
                   </div>
                   {/* Decorative background circle */}
-                  <div className="absolute -right-8 -bottom-8 w-24 h-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20 transition-all" />
+                  <div className="absolute -right-8 -bottom-8 w-24 h-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20 transition-all pointer-events-none" />
                 </div>
               );
             }) : (

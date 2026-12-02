@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { QrCode, Zap, Store, Star, ShieldCheck, ChevronRight, MapPin, Navigation, ArrowRight, Sparkles, BadgePercent, Coffee, Utensils, Gift, Clock, CheckCircle, Percent, Tag, Pizza, IceCream, Ticket, Bed, Music, Gamepad2, ShoppingBag, Scissors, MessageCircle, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { formatDiscountBadge } from '../lib/discountFormat';
+import { formatDiscountBadge, pickPrimaryDiscount } from '../lib/discountFormat';
 import { getVenueMapsUrl } from '../lib/mapsUrl';
 import BannerCarousel from '../components/BannerCarousel';
 
@@ -78,10 +78,10 @@ const Home = () => {
         } else {
           const activeVenues = data
             .map(v => {
-              const activeDiscounts = (v.discounts || []).filter(d => d.is_active !== false);
-              if (activeDiscounts.length === 0) return null;
-              const discountText = formatDiscountBadge(activeDiscounts[0]) || '%15';
-              return { ...v, discount: discountText };
+              const { primary, extraCount } = pickPrimaryDiscount(v.discounts);
+              if (!primary) return null;
+              const discountText = formatDiscountBadge(primary) || '%15';
+              return { ...v, discount: discountText, extraDiscountCount: extraCount };
             })
             .filter(Boolean);
           setFeaturedVenues(activeVenues.slice(0, 6));
@@ -551,8 +551,15 @@ const Home = () => {
                 <div className="h-44 md:h-44 bg-slate-100 relative">
                   <img src={venue.image_url || 'https://via.placeholder.com/400x300?text=Mekan'} alt={venue.name} className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
-                  <div className="absolute top-3 right-3 bg-white/95 backdrop-blur-md text-amber-600 font-black text-xs px-3 py-1.5 rounded-xl shadow-lg border border-white">
-                    {venue.discount} İndirim
+                  <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                    {venue.extraDiscountCount > 0 && (
+                      <div className="bg-slate-900/90 backdrop-blur-md text-primary font-black text-[10px] px-2.5 py-1.5 rounded-xl shadow-lg">
+                        +{venue.extraDiscountCount} fırsat
+                      </div>
+                    )}
+                    <div className="bg-white/95 backdrop-blur-md text-amber-600 font-black text-xs px-3 py-1.5 rounded-xl shadow-lg border border-white">
+                      {venue.discount} İndirim
+                    </div>
                   </div>
                   <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-black/50 backdrop-blur-md text-white px-2.5 py-1 rounded-lg">
                     <Star size={11} className="fill-amber-400 text-amber-400" />

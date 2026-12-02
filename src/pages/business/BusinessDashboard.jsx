@@ -268,7 +268,20 @@ const BusinessDashboard = () => {
                     <div>
                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Onay Kodu</p>
                       <p className="text-2xl font-black text-slate-900 tracking-widest">{visit.pin_code}</p>
-                      <p className="text-[10px] text-slate-400 font-medium">{new Date(visit.created_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</p>
+                      {(visit.discount_title || visit.discount_label || visit.campaign_id) && (
+                        <div className="mt-1 inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200/80 text-amber-900 px-2.5 py-1 rounded-lg text-[11px] font-bold">
+                          <Tag size={11} className="text-amber-600 shrink-0" />
+                          <span className="truncate max-w-[200px]">
+                            {visit.discount_title || (visit.campaign_id ? 'Flaş Kampanya' : 'Sabit İndirim')}
+                          </span>
+                          {visit.discount_label && (
+                            <span className="bg-slate-900 text-primary text-[10px] font-black px-1.5 py-0.5 rounded">
+                              {visit.discount_label}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <p className="text-[10px] text-slate-400 font-medium mt-1">{new Date(visit.created_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</p>
                     </div>
                   </div>
                   <div className="flex gap-2">
