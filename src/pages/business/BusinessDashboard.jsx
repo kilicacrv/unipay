@@ -25,6 +25,9 @@ const BusinessDashboard = () => {
   const [business, setBusiness] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pendingVisits, setPendingVisits] = useState([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [pastVisits, setPastVisits] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   
   // Flash Campaign State
   const [activeFlash, setActiveFlash] = useState(null);
@@ -198,11 +201,65 @@ const BusinessDashboard = () => {
       ctx.drawImage(img, 20, 20);
       const pngFile = canvas.toDataURL("image/png");
       const downloadLink = document.createElement("a");
-      downloadLink.download = `unipay_qr_${business.name || 'mekan'}.png`;
+      downloadLink.download = `kampuspay_qr_${business.name || 'mekan'}.png`;
       downloadLink.href = `${pngFile}`;
       downloadLink.click();
     };
     img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
+  };
+
+  const handlePrintQR = () => {
+    if (!business?.id) return;
+    const svg = document.getElementById(`qr-biz-${business.id}`);
+    if (!svg) return;
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const win = window.open('', '_blank', 'width=600,height=700');
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.write(`
+      <html>
+        <head>
+          <title>${business.name} - Kampüs Pay QR</title>
+          <style>
+            body { font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; text-align: center; }
+            .card { border: 3px solid #0f172a; border-radius: 28px; padding: 40px; max-width: 360px; }
+            h1 { margin: 0 0 8px; font-size: 24px; }
+            p { margin: 0 0 24px; color: #475569; font-size: 14px; }
+            .qr svg { width: 240px; height: 240px; }
+            .foot { margin-top: 20px; font-weight: 800; font-size: 13px; background: #FFD600; padding: 8px 16px; border-radius: 999px; display: inline-block; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h1>${business.name}</h1>
+            <p>Kampüs Pay öğrenci indiriminiz için bu QR kodu okutun</p>
+            <div class="qr">${svgData}</div>
+            <div class="foot">kampuspay.com</div>
+          </div>
+          <script>window.onload = () => { window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const handleToggleHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (next && business?.id) {
+      setLoadingHistory(true);
+      const { data } = await supabase
+        .from('visits')
+        .select('*')
+        .eq('business_id', business.id)
+        .in('status', ['onaylandi', 'reddedildi'])
+        .order('created_at', { ascending: false })
+        .limit(20);
+      setPastVisits(data || []);
+      setLoadingHistory(false);
+    }
   };
 
   if (loading) {
@@ -230,7 +287,11 @@ const BusinessDashboard = () => {
           <p className="text-slate-500 font-medium">{business.name} - {business.branch}</p>
         </div>
         <div className="flex gap-3">
-          <button className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-slate-50 transition-colors shadow-sm">
+          <button
+            onClick={handlePrintQR}
+            disabled={!business.hasVenue}
+            className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-40"
+          >
             <Printer size={16} /> QR Yazdır
           </button>
         </div>
@@ -302,9 +363,48 @@ const BusinessDashboard = () => {
               ))
             )}
           </div>
-          <button className="w-full py-4 text-xs font-bold text-slate-500 hover:text-slate-900 border-t border-slate-50 transition-colors">
-            Geçmiş İşlemleri Gör
+          <button
+            onClick={handleToggleHistory}
+            className="w-full py-4 text-xs font-bold text-slate-500 hover:text-slate-900 border-t border-slate-100 transition-colors"
+          >
+            {showHistory ? 'Geçmiş İşlemleri Gizle' : 'Geçmiş İşlemleri Gör'}
           </button>
+
+          {showHistory && (
+            <div className="border-t border-slate-100 bg-slate-50/40 divide-y divide-slate-100">
+              {loadingHistory ? (
+                <div className="p-6 flex justify-center text-slate-400">
+                  <Loader2 size={20} className="animate-spin" />
+                </div>
+              ) : pastVisits.length === 0 ? (
+                <div className="p-6 text-center text-xs font-medium text-slate-400">
+                  Henüz tamamlanmış işlem bulunmuyor.
+                </div>
+              ) : (
+                pastVisits.map((v) => (
+                  <div key={v.id} className="px-6 py-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-800 truncate">
+                        Kod: #{v.pin_code} {v.discount_title ? `· ${v.discount_title}` : ''}
+                      </p>
+                      <p className="text-[10px] text-slate-400 font-medium">
+                        {new Date(v.created_at).toLocaleString('tr-TR')}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase shrink-0 ${
+                        v.status === 'onaylandi'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-rose-100 text-rose-700'
+                      }`}
+                    >
+                      {v.status === 'onaylandi' ? 'Onaylandı' : 'Reddedildi'}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </div>
 
         {/* Business QR Section */}

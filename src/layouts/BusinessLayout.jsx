@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Tag, UserCircle, Settings, LogOut, ChevronRight } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { findBusinessVenue } from '../lib/businessVenue';
 
 const BusinessLayout = () => {
   const location = useLocation();
@@ -14,29 +15,36 @@ const BusinessLayout = () => {
   ];
   const navigate = useNavigate();
   const [userName, setUserName] = React.useState('İşletme');
+  const [venueLogo, setVenueLogo] = React.useState('');
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate('/');
   };
 
-    React.useEffect(() => {
-        const fetchUser = async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user && user.user_metadata?.full_name) {
-                setUserName(user.user_metadata.full_name);
-            }
-        };
-        fetchUser();
-    }, []);
+  React.useEffect(() => {
+    const fetchUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      if (user.user_metadata?.full_name) {
+        setUserName(user.user_metadata.full_name);
+      }
+      const venue = await findBusinessVenue(user);
+      if (venue) {
+        setUserName(venue.name || user.user_metadata?.full_name || 'İşletme');
+        setVenueLogo(venue.image_url || '');
+      }
+    };
+    fetchUser();
+  }, [location.pathname]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r border-slate-200 hidden lg:flex flex-col fixed inset-y-0 z-50">
         <div className="p-6 border-b border-slate-100 flex items-center gap-3">
-          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center font-black text-dark text-sm">Ü</div>
-          <span className="font-bold text-slate-900 tracking-tight">İşletme Paneli</span>
+          <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center font-black text-dark text-xs">KP</div>
+          <span className="font-bold text-slate-900 tracking-tight">Kampüs Pay</span>
         </div>
         
         <nav className="flex-1 p-4 space-y-1">
@@ -74,18 +82,22 @@ const BusinessLayout = () => {
       <div className="lg:pl-64 flex-1 flex flex-col">
         <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-8 sticky top-0 z-40">
           <div className="lg:hidden flex items-center gap-3">
-            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center font-black text-dark text-sm">Ü</div>
-            <span className="font-bold text-slate-900">İşletme</span>
+            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center font-black text-dark text-xs">KP</div>
+            <span className="font-bold text-slate-900">Kampüs Pay</span>
           </div>
-          <div className="ml-auto flex items-center gap-4">
+          <Link to="/business/profile" className="ml-auto flex items-center gap-3 hover:opacity-80 transition-opacity">
             <div className="text-right hidden sm:block">
               <p className="text-xs font-bold text-slate-900 leading-none">{userName}</p>
               <p className="text-[10px] text-slate-500 font-medium mt-1">İşletme Paneli</p>
             </div>
-            <div className="w-10 h-10 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center text-slate-400">
-              <UserCircle size={24} />
+            <div className="w-10 h-10 bg-slate-100 border border-slate-200 rounded-full overflow-hidden flex items-center justify-center text-slate-400">
+              {venueLogo ? (
+                <img src={venueLogo} alt={userName} className="w-full h-full object-cover" />
+              ) : (
+                <UserCircle size={24} />
+              )}
             </div>
-          </div>
+          </Link>
         </header>
         
         <main className="p-8 pb-24 lg:pb-8">
