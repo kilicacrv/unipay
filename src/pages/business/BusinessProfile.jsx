@@ -337,13 +337,13 @@ const BusinessProfile = () => {
               type="button"
               disabled={uploadingLogo || !venueId}
               onClick={() => fileInputRef.current?.click()}
-              className="relative w-36 h-36 bg-slate-100 rounded-[2rem] overflow-hidden flex items-center justify-center text-slate-300 mb-5 border-2 border-dashed border-slate-200 hover:border-primary transition-all group disabled:opacity-60"
+              className="relative w-full max-w-[260px] min-h-[160px] bg-white rounded-[2rem] p-3 overflow-hidden flex items-center justify-center text-slate-300 mb-5 border-2 border-slate-200 hover:border-primary shadow-sm transition-all group disabled:opacity-60"
             >
               {profile.image_url ? (
                 <img
                   src={profile.image_url}
                   alt={profile.business_name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-auto max-h-[240px] object-contain mx-auto block rounded-2xl"
                 />
               ) : (
                 <Store size={48} />

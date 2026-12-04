@@ -513,7 +513,7 @@ const ManageDiscounts = () => {
           <p className="text-xs font-black uppercase tracking-widest">Yükleniyor...</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
           {discounts.map((discount) => {
             const priceBased = isPriceDiscount(discount);
             const pct = getDiscountRate(discount);
@@ -522,23 +522,22 @@ const ManageDiscounts = () => {
               <div
                 key={discount.id}
                 className={`bg-white rounded-[2.25rem] border overflow-hidden shadow-sm group hover:shadow-xl transition-all flex flex-col ${
-                  discount.is_featured ? 'border-primary ring-2 ring-primary/20' : 'border-slate-200'
+                  discount.is_featured ? 'border-primary ring-2 ring-primary/25' : 'border-slate-200'
                 }`}
               >
-                {/* Deal Image Header */}
-                <div className="relative h-48 bg-slate-900 overflow-hidden">
+                {/* Deal Image Header — Natural Ratio & Prominent */}
+                <div className="relative w-full bg-white border-b border-slate-100 overflow-hidden">
                   {discount.image_url ? (
                     <img
                       src={discount.image_url}
                       alt={discount.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-auto max-h-[340px] object-contain mx-auto block group-hover:scale-[1.02] transition-transform duration-500"
                     />
                   ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950 flex items-center justify-center text-white/20">
+                    <div className="w-full h-44 bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-slate-300">
                       <Tag size={44} />
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
 
                   {/* Top Badges */}
                   <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
@@ -546,10 +545,10 @@ const ManageDiscounts = () => {
                       type="button"
                       onClick={() => handleSetFeatured(discount)}
                       title="Ana vitrinde öne çıkar"
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-black flex items-center gap-1 backdrop-blur-md transition-all ${
+                      className={`px-3 py-1 rounded-full text-[10px] font-black flex items-center gap-1 backdrop-blur-md transition-all shadow-sm ${
                         discount.is_featured
-                          ? 'bg-primary text-slate-950 shadow-md'
-                          : 'bg-black/50 text-white/80 hover:bg-black/70'
+                          ? 'bg-primary text-slate-950'
+                          : 'bg-white/95 text-slate-700 border border-slate-200/80 hover:bg-slate-900 hover:text-white'
                       }`}
                     >
                       <Star size={11} fill={discount.is_featured ? 'currentColor' : 'none'} />
@@ -562,29 +561,29 @@ const ManageDiscounts = () => {
                       </span>
                     )}
                   </div>
+                </div>
 
-                  {/* Bottom Price / Rate Overlay */}
-                  <div className="absolute bottom-4 left-5 right-5">
+                {/* Price, Title & Description */}
+                <div className="p-5 flex-1 flex flex-col">
+                  {/* Prominent Price / Rate Strip */}
+                  <div className="mb-3 inline-flex items-baseline gap-2 flex-wrap self-start bg-slate-900 text-white px-3.5 py-2 rounded-2xl shadow-sm">
                     {priceBased ? (
-                      <div className="flex items-baseline gap-2.5 flex-wrap">
-                        <span className="text-base font-bold text-slate-300 line-through decoration-rose-400 decoration-2">
+                      <>
+                        <span className="text-xs font-bold text-slate-400 line-through decoration-rose-400 decoration-2">
                           {formatTRY(discount.original_price)}
                         </span>
-                        <ArrowRight size={14} className="text-primary shrink-0" />
-                        <span className="text-3xl font-black text-primary tracking-tight leading-none">
+                        <ArrowRight size={12} className="text-primary shrink-0" />
+                        <span className="text-xl font-black text-primary tracking-tight leading-none">
                           {formatTRY(discount.discounted_price)}
                         </span>
-                      </div>
+                      </>
                     ) : (
-                      <span className="text-3xl font-black text-primary tracking-tight leading-none">
+                      <span className="text-xl font-black text-primary tracking-tight leading-none">
                         %{pct} İNDİRİM
                       </span>
                     )}
                   </div>
-                </div>
 
-                {/* Title & Description */}
-                <div className="p-5 flex-1 flex flex-col">
                   <h3 className="font-black text-slate-900 text-base leading-snug mb-1.5">
                     {discount.title}
                   </h3>
@@ -749,11 +748,11 @@ const ManageDiscounts = () => {
                       />
 
                       {imagePreview ? (
-                        <div className="relative rounded-2xl overflow-hidden h-44 border-2 border-slate-200 bg-slate-900 group">
+                        <div className="relative rounded-2xl overflow-hidden border-2 border-slate-200 bg-white p-2 group">
                           <img
                             src={imagePreview}
                             alt="İndirim önizleme"
-                            className="w-full h-full object-cover"
+                            className="w-full h-auto max-h-[280px] object-contain mx-auto block rounded-xl"
                           />
                           <button
                             type="button"
@@ -762,7 +761,7 @@ const ManageDiscounts = () => {
                               setImagePreview(null);
                               if (fileInputRef.current) fileInputRef.current.value = '';
                             }}
-                            className="absolute top-3 right-3 w-8 h-8 bg-black/60 text-white rounded-full flex items-center justify-center hover:bg-rose-600 transition-colors"
+                            className="absolute top-3 right-3 w-8 h-8 bg-slate-900/80 text-white rounded-full flex items-center justify-center hover:bg-rose-600 transition-colors shadow-md"
                             title="Görseli kaldır"
                           >
                             <X size={16} />

@@ -90,9 +90,9 @@ const BusinessLayout = () => {
               <p className="text-xs font-bold text-slate-900 leading-none">{userName}</p>
               <p className="text-[10px] text-slate-500 font-medium mt-1">İşletme Paneli</p>
             </div>
-            <div className="w-10 h-10 bg-slate-100 border border-slate-200 rounded-full overflow-hidden flex items-center justify-center text-slate-400">
+            <div className="w-10 h-10 bg-white border border-slate-200 rounded-xl p-0.5 overflow-hidden flex items-center justify-center text-slate-400 shadow-sm">
               {venueLogo ? (
-                <img src={venueLogo} alt={userName} className="w-full h-full object-cover" />
+                <img src={venueLogo} alt={userName} className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg" />
               ) : (
                 <UserCircle size={24} />
               )}

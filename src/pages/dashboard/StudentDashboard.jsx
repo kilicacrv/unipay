@@ -19,33 +19,38 @@ const DiscountCard = ({ discount, onClick }) => {
   const image = discount.image_url || discount.venues?.image_url;
 
   return (
-    <div onClick={onClick} className="bg-white rounded-[2rem] border border-slate-200 overflow-hidden flex flex-col shadow-sm cursor-pointer hover:border-primary transition-all relative group">
-      <div className="w-full aspect-square bg-slate-100 relative">
-        <img src={image || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&q=80'} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={discount.title} />
-        <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg text-[9px] font-black text-slate-900 border border-slate-100 uppercase tracking-widest shadow-sm z-10">
+    <div onClick={onClick} className="bg-white rounded-[1.75rem] border border-slate-200/90 overflow-hidden flex flex-col shadow-[0_6px_24px_rgba(15,23,42,0.05)] cursor-pointer hover:border-primary hover:shadow-md transition-all relative group">
+      <div className="w-full bg-white border-b border-slate-100 relative overflow-hidden">
+        <img
+          src={image || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&q=80'}
+          className="w-full h-auto max-h-[240px] object-contain mx-auto block group-hover:scale-[1.03] transition-transform duration-500"
+          alt={discount.title}
+        />
+        <div className="absolute top-2 right-2 bg-white/95 backdrop-blur-sm px-2 py-0.5 rounded-lg text-[8px] font-black text-emerald-700 border border-emerald-200/70 uppercase tracking-widest shadow-sm z-10">
           AKTİF
         </div>
-        <div className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-primary text-dark px-2.5 py-1 rounded-lg z-10 shadow-sm">
+      </div>
+
+      <div className="p-3.5 flex-1 flex flex-col">
+        <div className="inline-flex items-center gap-1.5 self-start bg-slate-900 text-primary px-2.5 py-1 rounded-lg mb-2 shadow-sm">
           {priceBased ? (
             <>
-              <span className="text-[10px] font-bold line-through opacity-60">{formatTRY(discount.original_price)}</span>
-              <span className="text-[12px] font-black">{formatTRY(discount.discounted_price)}</span>
+              <span className="text-[10px] font-bold text-slate-400 line-through">{formatTRY(discount.original_price)}</span>
+              <span className="text-[12px] font-black text-primary">{formatTRY(discount.discounted_price)}</span>
             </>
           ) : (
-            <span className="text-[12px] font-black">%{pct} İNDİRİM</span>
+            <span className="text-[11px] font-black">%{pct} İNDİRİM</span>
           )}
         </div>
-      </div>
-      
-      <div className="p-3 flex-1 flex flex-col">
+
         <h3 className="font-black text-slate-900 text-sm tracking-tight mb-0.5 line-clamp-1">{biz}</h3>
-        <p className="text-[10px] text-slate-600 font-bold line-clamp-1">{discount.title}</p>
+        <p className="text-[11px] text-slate-600 font-bold line-clamp-1">{discount.title}</p>
         {discount.description && (
-          <p className="text-[10px] text-slate-400 font-medium line-clamp-1 mt-0.5 mb-2">{discount.description}</p>
+          <p className="text-[10px] text-slate-400 font-medium line-clamp-2 mt-1 mb-2 leading-snug">{discount.description}</p>
         )}
-        
+
         <div className="mt-auto flex justify-between items-center pt-2 border-t border-slate-100">
-          <span className="text-[10px] font-black text-primary uppercase tracking-widest">İncele</span>
+          <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest">İncele</span>
           <div className="w-6 h-6 bg-slate-50 rounded-lg flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-dark transition-colors">
             <ChevronRight size={14} />
           </div>
@@ -305,7 +310,7 @@ const StudentDashboard = () => {
             <button onClick={() => navigate('/mekanlar')} className="text-[10px] font-black uppercase tracking-widest text-primary">Tümünü Gör</button>
           </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-4 items-start">
           {loading ? (
             <div className="col-span-2 py-10 flex flex-col items-center opacity-20">
               <Loader2 className="animate-spin mb-2" size={32} />

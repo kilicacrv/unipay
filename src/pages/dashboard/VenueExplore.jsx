@@ -25,65 +25,69 @@ const CAT_ICONS = {
 const VenueCard = ({ venue, isFavorite, onToggleFavorite, onClick }) => (
   <div
     onClick={onClick}
-    className="bg-white rounded-3xl border border-slate-100 overflow-hidden flex gap-4 items-stretch shadow-sm hover:shadow-md hover:border-slate-200 transition-all cursor-pointer active:scale-[0.99] group"
+    className="bg-white rounded-[2rem] border border-slate-200/80 overflow-hidden flex flex-col shadow-[0_8px_28px_rgba(15,23,42,0.05)] hover:shadow-[0_14px_36px_rgba(15,23,42,0.09)] hover:border-slate-300 transition-all cursor-pointer active:scale-[0.99] group"
   >
-    {/* Thumbnail */}
-    <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 relative overflow-hidden bg-slate-100">
+    {/* Prominent Natural-Ratio Media Showcase */}
+    <div className="w-full relative overflow-hidden bg-white border-b border-slate-100">
       <img
-        src={venue.image_url || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=200&q=80'}
+        src={venue.image_url || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=600&q=80'}
         alt={venue.name}
-        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+        className="w-full h-auto max-h-[300px] object-contain mx-auto block group-hover:scale-[1.02] transition-transform duration-500"
       />
-      {/* Category badge */}
-      <div className="absolute top-1.5 left-1.5 flex items-center gap-1 bg-black/70 backdrop-blur-md text-white px-1.5 py-0.5 rounded-lg">
-        <span className="text-white/80">{CAT_ICONS[venue.category]}</span>
-        <span className="text-[9px] font-black uppercase tracking-wider">{venue.category}</span>
+      {/* Category pill */}
+      <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-white/95 backdrop-blur-md text-slate-900 border border-slate-200/80 px-2.5 py-1 rounded-xl shadow-sm">
+        <span className="text-slate-600">{CAT_ICONS[venue.category]}</span>
+        <span className="text-[10px] font-black uppercase tracking-wider">{venue.category}</span>
       </div>
+      {/* Favorite button */}
+      <button
+        onClick={(e) => { e.stopPropagation(); onToggleFavorite(venue.id); }}
+        className={`absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center transition-all shadow-md border
+          ${isFavorite
+            ? 'bg-rose-500 text-white border-rose-500 scale-105'
+            : 'bg-white/95 text-slate-500 border-slate-200/80 hover:text-rose-500 hover:bg-rose-50'
+          }`}
+      >
+        <Heart size={15} fill={isFavorite ? 'currentColor' : 'none'} strokeWidth={2.5} />
+      </button>
     </div>
 
     {/* Info */}
-    <div className="flex-1 min-w-0 py-3 pr-3 flex flex-col justify-between">
-      <div>
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-black text-slate-900 text-sm leading-tight line-clamp-1 flex-1">{venue.name}</h3>
-          {/* Favorite */}
-          <button
-            onClick={(e) => { e.stopPropagation(); onToggleFavorite(venue.id); }}
-            className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-all
-              ${isFavorite ? 'bg-rose-500 text-white shadow-md scale-110' : 'bg-slate-100 text-slate-400 hover:text-rose-500 hover:bg-rose-50'}`}
-          >
-            <Heart size={12} fill={isFavorite ? 'currentColor' : 'none'} strokeWidth={2.5} />
-          </button>
-        </div>
-
-        {venue.address && (
-          <div className="flex items-center gap-1 mt-1">
-            <MapPin size={10} className="text-slate-400 shrink-0" />
-            <p className="text-[10px] text-slate-400 font-medium line-clamp-1">{venue.address.split(',')[0]}</p>
-          </div>
-        )}
-
-        {/* Discount badge */}
-        {venue.discount && (
-          <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-            <div className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200/60 text-emerald-700 px-2 py-0.5 rounded-lg">
-              <Sparkles size={9} />
-              <span className="text-[10px] font-black">{venue.discount}</span>
+    <div className="p-4 flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-black text-slate-900 text-base leading-tight line-clamp-1">{venue.name}</h3>
+          {venue.address && (
+            <div className="flex items-center gap-1 mt-1">
+              <MapPin size={11} className="text-slate-400 shrink-0" />
+              <p className="text-xs text-slate-500 font-medium line-clamp-1">{venue.address.split(',')[0]}</p>
             </div>
-            {venue.extraDiscountCount > 0 && (
-              <span className="text-[9px] font-black bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md">
-                +{venue.extraDiscountCount} fırsat
-              </span>
-            )}
-          </div>
-        )}
+          )}
+        </div>
+        <div className="flex items-center gap-1 bg-amber-50 border border-amber-200/60 px-2.5 py-1 rounded-xl shrink-0">
+          <Star size={11} className="fill-amber-400 text-amber-400" />
+          <span className="text-xs font-black text-amber-700">{venue.rating || '–'}</span>
+        </div>
       </div>
 
-      {/* Bottom row */}
-      <div className="flex items-center justify-between mt-2">
-        <div className="flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded-lg">
-          <Star size={10} className="fill-amber-400 text-amber-400" />
-          <span className="text-[10px] font-black text-amber-700">{venue.rating || '–'}</span>
+      {/* Discount & Directions Row */}
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          {venue.discount ? (
+            <>
+              <div className="inline-flex items-center gap-1 bg-slate-900 text-primary px-2.5 py-1 rounded-xl shadow-sm">
+                <Sparkles size={10} />
+                <span className="text-[11px] font-black">{venue.discount}</span>
+              </div>
+              {venue.extraDiscountCount > 0 && (
+                <span className="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-1 rounded-lg">
+                  +{venue.extraDiscountCount} fırsat
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-[11px] font-bold text-slate-400">Detayları gör</span>
+          )}
         </div>
 
         {getVenueMapsUrl(venue) ? (
@@ -92,13 +96,13 @@ const VenueCard = ({ venue, isFavorite, onToggleFavorite, onClick }) => (
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-1 bg-slate-100 text-slate-600 hover:bg-slate-900 hover:text-white px-2 py-1 rounded-lg text-[9px] font-bold transition-all"
+            className="flex items-center gap-1.5 bg-slate-100 text-slate-700 hover:bg-slate-900 hover:text-white px-3 py-1.5 rounded-xl text-[11px] font-black transition-all shrink-0"
           >
-            <Navigation size={9} />
+            <Navigation size={11} />
             Yol Tarifi
           </a>
         ) : (
-          <span className="text-[10px] font-bold text-primary">İncele →</span>
+          <span className="text-xs font-black text-slate-900 shrink-0">İncele →</span>
         )}
       </div>
     </div>

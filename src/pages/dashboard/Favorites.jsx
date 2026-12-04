@@ -7,17 +7,23 @@ import StudentBottomNav from '../../components/StudentBottomNav';
 const FavoriteItem = ({ venue, onClick }) => (
   <button 
     onClick={onClick}
-    className="w-full flex items-center gap-4 p-5 bg-white border border-slate-200 rounded-3xl mb-4 hover:border-primary transition-all group"
+    className="w-full text-left bg-white border border-slate-200/80 rounded-[2rem] overflow-hidden mb-4 hover:border-primary hover:shadow-md transition-all group shadow-sm"
   >
-    <div className="w-16 h-16 bg-slate-100 rounded-2xl overflow-hidden shrink-0">
-      <img src={venue.image_url || 'https://via.placeholder.com/400x400?text=Mekan'} className="w-full h-full object-cover" alt={venue.name} />
+    <div className="w-full bg-white border-b border-slate-100 overflow-hidden">
+      <img
+        src={venue.image_url || 'https://via.placeholder.com/400x400?text=Mekan'}
+        className="w-full h-auto max-h-[240px] object-contain mx-auto block group-hover:scale-[1.02] transition-transform duration-500"
+        alt={venue.name}
+      />
     </div>
-    <div className="text-left flex-1">
-      <h3 className="font-bold text-slate-900 text-sm group-hover:text-primary transition-colors">{venue.name}</h3>
-      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{venue.category}</p>
-    </div>
-    <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-300 group-hover:bg-primary group-hover:text-dark transition-all">
-      <ChevronRight size={18} />
+    <div className="p-4 flex items-center justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <h3 className="font-black text-slate-900 text-base truncate group-hover:text-amber-600 transition-colors">{venue.name}</h3>
+        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">{venue.category}</p>
+      </div>
+      <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400 group-hover:bg-primary group-hover:text-dark transition-all shrink-0">
+        <ChevronRight size={18} />
+      </div>
     </div>
   </button>
 );

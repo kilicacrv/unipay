@@ -374,25 +374,23 @@ const AdminVenues = () => {
                 <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Mekan Görseli</label>
                 <div 
                   onClick={() => document.getElementById('venue-image-upload').click()}
-                  className="border-2 border-dashed border-slate-100 rounded-3xl p-8 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors relative overflow-hidden h-40"
+                  className="border-2 border-dashed border-slate-200 rounded-3xl p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors relative overflow-hidden min-h-[160px] bg-white"
                 >
                   {imagePreview ? (
-                    <>
-                      <img src={imagePreview} alt="Preview" className="absolute inset-0 w-full h-full object-cover opacity-20" />
-                      <div className="relative z-10 flex flex-col items-center">
-                        <CheckCircle className="text-emerald-500 mb-2" size={32} />
-                        <span className="text-sm font-bold text-slate-900">Görsel Seçildi</span>
-                        <span className="text-xs text-slate-500 mt-1 font-medium italic">Değiştirmek için tıklayın</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <ImageIcon className="text-slate-300 mb-4" size={48} />
-                      <span className="text-sm font-bold text-slate-900">Görsel Seçmek İçin Tıklayın</span>
-                      <span className="text-[10px] text-slate-400 mt-2 text-center px-4 font-medium leading-relaxed">
-                        Mekanın en güzel fotoğrafını yükleyin.
+                    <div className="w-full flex flex-col items-center gap-2">
+                      <img src={imagePreview} alt="Preview" className="w-full h-auto max-h-[220px] object-contain rounded-2xl mx-auto block" />
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600">
+                        <CheckCircle size={14} /> Görsel Seçildi (Değiştirmek için tıklayın)
                       </span>
-                    </>
+                    </div>
+                  ) : (
+                    <div className="py-4 flex flex-col items-center">
+                      <ImageIcon className="text-slate-300 mb-3" size={44} />
+                      <span className="text-sm font-bold text-slate-900">Görsel Seçmek İçin Tıklayın</span>
+                      <span className="text-[10px] text-slate-400 mt-1.5 text-center px-4 font-medium leading-relaxed">
+                        Mekanın en güzel fotoğrafını veya logosunu yükleyin.
+                      </span>
+                    </div>
                   )}
                   <input id="venue-image-upload" type="file" hidden accept="image/*" onChange={handleImageChange} />
                 </div>
@@ -437,45 +435,54 @@ const AdminVenues = () => {
           <p className="text-xs font-black uppercase tracking-widest">Mekanlar Yükleniyor...</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
           {venues
             .filter(v => selectedFilter === 'Tümü' || v.category === selectedFilter)
             .map(venue => (
-            <div key={venue.id} className="bg-white border border-slate-200 rounded-[2.5rem] p-6 shadow-sm hover:shadow-xl transition-all group relative overflow-hidden">
-              <div className="flex gap-4 mb-6">
-                <div className="w-20 h-20 bg-slate-100 rounded-3xl overflow-hidden shrink-0 border border-slate-50 shadow-inner">
-                  <img src={venue.image_url || 'https://via.placeholder.com/200x200'} className="w-full h-full object-cover" alt="" />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-900 text-lg tracking-tight leading-tight">{venue.name}</h3>
-                  <span className="text-[10px] font-black text-primary uppercase tracking-widest bg-slate-900 px-2 py-0.5 rounded-lg inline-block mt-1">{venue.category}</span>
-                </div>
+            <div key={venue.id} className="bg-white border border-slate-200 rounded-[2.25rem] shadow-sm hover:shadow-xl transition-all group relative overflow-hidden flex flex-col">
+              {/* Prominent Natural-Ratio Media Header */}
+              <div
+                onClick={() => navigate(`/admin/venues/${venue.id}`)}
+                className="w-full bg-white border-b border-slate-100 overflow-hidden cursor-pointer relative"
+              >
+                <img
+                  src={venue.image_url || 'https://via.placeholder.com/400x300?text=Mekan'}
+                  className="w-full h-auto max-h-[240px] object-contain mx-auto block group-hover:scale-[1.02] transition-transform duration-500"
+                  alt={venue.name}
+                />
+                <span className="absolute top-3 left-3 text-[10px] font-black text-primary uppercase tracking-widest bg-slate-900/95 px-2.5 py-1 rounded-xl shadow-sm">
+                  {venue.category}
+                </span>
               </div>
-              <div className="space-y-2 mb-6">
-                <p className="text-xs text-slate-500 font-bold flex items-center gap-2"><MapPin size={14} /> {venue.lat.toFixed(4)}, {venue.lng.toFixed(4)}</p>
-                <p className="text-xs text-slate-400 font-medium truncate italic">{venue.address || 'Adres belirtilmemiş'}</p>
-              </div>
-              <div className="flex gap-2.5 pt-4 border-t border-slate-50">
-                <button
-                  onClick={() => navigate(`/admin/venues/${venue.id}`)}
-                  className="flex-[2] h-12 bg-slate-900 text-white rounded-2xl flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider hover:bg-slate-800 transition-all shadow-sm"
-                >
-                  <SlidersHorizontal size={15} /> Yönet
-                </button>
-                <button 
-                  onClick={() => openEditModal(venue)}
-                  className="w-12 h-12 bg-slate-50 text-slate-400 rounded-2xl flex items-center justify-center hover:bg-slate-100 hover:text-slate-900 transition-all shrink-0"
-                  title="Hızlı Düzenle"
-                >
-                  <Edit size={17} />
-                </button>
-                <button 
-                  onClick={() => deleteVenue(venue.id)}
-                  className="w-12 h-12 bg-rose-50 text-rose-300 rounded-2xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all shadow-rose-100 shrink-0"
-                  title="Sil"
-                >
-                  <Trash2 size={17} />
-                </button>
+
+              <div className="p-6 flex-1 flex flex-col">
+                <h3 className="font-black text-slate-900 text-lg tracking-tight leading-tight mb-3">{venue.name}</h3>
+                <div className="space-y-1.5 mb-5">
+                  <p className="text-xs text-slate-500 font-bold flex items-center gap-2"><MapPin size={14} className="shrink-0" /> {Number(venue.lat || 0).toFixed(4)}, {Number(venue.lng || 0).toFixed(4)}</p>
+                  <p className="text-xs text-slate-400 font-medium truncate italic">{venue.address || 'Adres belirtilmemiş'}</p>
+                </div>
+                <div className="mt-auto flex gap-2.5 pt-4 border-t border-slate-100">
+                  <button
+                    onClick={() => navigate(`/admin/venues/${venue.id}`)}
+                    className="flex-[2] h-12 bg-slate-900 text-white rounded-2xl flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider hover:bg-slate-800 transition-all shadow-sm"
+                  >
+                    <SlidersHorizontal size={15} /> Yönet
+                  </button>
+                  <button 
+                    onClick={() => openEditModal(venue)}
+                    className="w-12 h-12 bg-slate-50 text-slate-500 rounded-2xl flex items-center justify-center hover:bg-slate-100 hover:text-slate-900 transition-all shrink-0"
+                    title="Hızlı Düzenle"
+                  >
+                    <Edit size={17} />
+                  </button>
+                  <button 
+                    onClick={() => deleteVenue(venue.id)}
+                    className="w-12 h-12 bg-rose-50 text-rose-400 rounded-2xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all shadow-rose-100 shrink-0"
+                    title="Sil"
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -571,15 +578,20 @@ const AdminVenues = () => {
                 <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Mekan Görseli Değiştir</label>
                 <div 
                   onClick={() => document.getElementById('edit-venue-image').click()}
-                  className="border-2 border-dashed border-slate-100 rounded-3xl p-6 flex items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors h-32"
+                  className="border-2 border-dashed border-slate-200 rounded-3xl p-4 flex items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors min-h-[140px] bg-white"
                 >
                   {editImagePreview ? (
-                    <div className="flex items-center gap-3">
-                      <img src={editImagePreview} alt="Preview" className="w-16 h-16 rounded-xl object-cover" />
-                      <span className="text-sm font-bold text-emerald-600">Yeni görsel seçildi</span>
+                    <div className="w-full flex flex-col items-center gap-2">
+                      <img src={editImagePreview} alt="Preview" className="w-full h-auto max-h-[200px] rounded-2xl object-contain mx-auto block" />
+                      <span className="text-xs font-bold text-emerald-600">Yeni görsel seçildi (Değiştirmek için tıklayın)</span>
+                    </div>
+                  ) : editingVenue?.image_url ? (
+                    <div className="w-full flex flex-col items-center gap-2">
+                      <img src={editingVenue.image_url} alt={editingVenue.name} className="w-full h-auto max-h-[180px] rounded-2xl object-contain mx-auto block" />
+                      <span className="text-xs font-bold text-slate-500">Değiştirmek için tıklayın</span>
                     </div>
                   ) : (
-                    <div className="text-center">
+                    <div className="text-center py-4">
                       <ImageIcon className="text-slate-300 mb-2 mx-auto" size={32} />
                       <span className="text-xs font-bold text-slate-400">Değiştirmek için tıklayın (opsiyonel)</span>
                     </div>

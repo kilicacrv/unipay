@@ -538,7 +538,7 @@ const Home = () => {
             </Link>
           </div>
 
-          <div className="flex gap-4 md:gap-6 overflow-x-auto pb-8 md:pb-12 pt-4 px-2 no-scrollbar snap-x snap-mandatory">
+          <div className="flex gap-4 md:gap-6 items-start overflow-x-auto pb-8 md:pb-12 pt-4 px-2 no-scrollbar snap-x snap-mandatory">
             {featuredVenues.map((venue, index) => (
               <motion.div
                 key={venue.id || index}
@@ -546,29 +546,34 @@ const Home = () => {
                 whileInView={{ opacity: 1, x: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.5, delay: index * 0.1 }}
-                className="shrink-0 w-[75vw] sm:w-72 md:w-80 bg-white/80 backdrop-blur-xl rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_20px_40px_rgb(0,0,0,0.08)] hover:-translate-y-1 transition-all snap-start overflow-hidden flex flex-col"
+                className="shrink-0 w-[78vw] sm:w-72 md:w-80 bg-white rounded-3xl border border-slate-200/80 shadow-[0_10px_32px_rgb(0,0,0,0.05)] hover:shadow-[0_20px_42px_rgb(0,0,0,0.1)] hover:-translate-y-1 transition-all snap-start overflow-hidden flex flex-col"
               >
-                <div className="h-44 md:h-44 bg-slate-100 relative">
-                  <img src={venue.image_url || 'https://via.placeholder.com/400x300?text=Mekan'} alt={venue.name} className="w-full h-full object-cover" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
-                  <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                    {venue.extraDiscountCount > 0 && (
-                      <div className="bg-slate-900/90 backdrop-blur-md text-primary font-black text-[10px] px-2.5 py-1.5 rounded-xl shadow-lg">
-                        +{venue.extraDiscountCount} fırsat
-                      </div>
-                    )}
-                    <div className="bg-white/95 backdrop-blur-md text-amber-600 font-black text-xs px-3 py-1.5 rounded-xl shadow-lg border border-white">
-                      {venue.discount} İndirim
-                    </div>
-                  </div>
-                  <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-black/50 backdrop-blur-md text-white px-2.5 py-1 rounded-lg">
+                <div className="w-full bg-white border-b border-slate-100 relative overflow-hidden">
+                  <img
+                    src={venue.image_url || 'https://via.placeholder.com/400x300?text=Mekan'}
+                    alt={venue.name}
+                    className="w-full h-auto max-h-[250px] object-contain mx-auto block"
+                  />
+                  <div className="absolute top-3 left-3 flex items-center gap-1 bg-white/95 backdrop-blur-md text-slate-900 border border-slate-200/80 px-2.5 py-1 rounded-xl shadow-sm">
                     <Star size={11} className="fill-amber-400 text-amber-400" />
-                    <span className="text-xs font-bold">{venue.rating || '4.5'}</span>
+                    <span className="text-xs font-black">{venue.rating || '4.5'}</span>
                   </div>
                 </div>
                 <div className="p-5 flex-1 flex flex-col">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
-                    {venue.category}
+                  <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                      {venue.category}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="bg-slate-900 text-primary font-black text-[11px] px-2.5 py-1 rounded-xl shadow-sm">
+                        {venue.discount} İndirim
+                      </span>
+                      {venue.extraDiscountCount > 0 && (
+                        <span className="bg-amber-100 text-amber-800 font-black text-[10px] px-2 py-1 rounded-lg">
+                          +{venue.extraDiscountCount} fırsat
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <h3 className="text-lg font-black text-slate-900 tracking-tight mb-1">{venue.name}</h3>
                   {venue.address && (

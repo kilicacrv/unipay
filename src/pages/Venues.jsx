@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Search, MapPin, Star, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { CATEGORIES } from '../data/mockData';
@@ -21,6 +22,7 @@ const tagColors = {
 };
 
 const Venues = () => {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [venues, setVenues] = useState([]);
@@ -138,7 +140,7 @@ const Venues = () => {
             <p className="text-lg font-semibold">Sonuç bulunamadı.</p>
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
             {filtered.map((venue, index) => {
               const categoryUpper = (venue.category || '').toUpperCase();
               return (
@@ -147,31 +149,45 @@ const Venues = () => {
                   initial={{ opacity: 0, y: 30 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4, delay: index * 0.07 }}
-                  className="card p-6 group cursor-pointer"
+                  onClick={() => navigate(`/mekan/${venue.id}`)}
+                  className="bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-xl transition-all overflow-hidden group cursor-pointer flex flex-col"
                 >
-                  {/* Discount badge */}
-                  <div className="flex justify-between items-start mb-5">
-                    <span className={`text-xs font-bold px-3 py-1 rounded-full ${tagColors[categoryUpper] || 'bg-slate-100 text-slate-600'}`}>
-                      {venue.category || 'Mekan'}
-                    </span>
-                    <span className="text-sm font-black text-secondary text-right">{venue.discount}</span>
-                  </div>
-
-                  <h3 className="text-xl font-black text-dark mb-2 group-hover:text-primary transition-colors">{venue.name}</h3>
-
-                  <div className="flex items-center gap-1.5 text-slate-400 text-sm mb-5">
-                    <MapPin size={14} />
-                    <span>{venue.address || 'Bosna Hersek'}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                    <div className="flex items-center gap-1 text-amber-400">
-                      <Star size={15} fill="currentColor" />
-                      <span className="text-sm font-bold text-dark">{venue.rating || '4.5'}</span>
+                  {/* Prominent Natural-Ratio Image */}
+                  {venue.image_url && (
+                    <div className="w-full bg-white border-b border-slate-100 overflow-hidden">
+                      <img
+                        src={venue.image_url}
+                        alt={venue.name}
+                        className="w-full h-auto max-h-[260px] object-contain mx-auto block group-hover:scale-[1.02] transition-transform duration-500"
+                      />
                     </div>
-                    <button className="flex items-center gap-1 text-primary text-sm font-semibold hover:underline">
-                      Detay <ChevronRight size={15} />
-                    </button>
+                  )}
+
+                  <div className="p-6 flex-1 flex flex-col">
+                    {/* Discount badge */}
+                    <div className="flex justify-between items-start gap-2 mb-4 flex-wrap">
+                      <span className={`text-xs font-bold px-3 py-1 rounded-full ${tagColors[categoryUpper] || 'bg-slate-100 text-slate-600'}`}>
+                        {venue.category || 'Mekan'}
+                      </span>
+                      <span className="text-xs font-black bg-slate-900 text-primary px-3 py-1 rounded-xl text-right">{venue.discount}</span>
+                    </div>
+
+                    <h3 className="text-xl font-black text-dark mb-2 group-hover:text-amber-600 transition-colors">{venue.name}</h3>
+
+                    <div className="flex items-center gap-1.5 text-slate-500 text-sm mb-5">
+                      <MapPin size={14} className="shrink-0" />
+                      <span className="line-clamp-1">{venue.address || 'Bosna Hersek'}</span>
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between pt-4 border-t border-slate-100">
+                      <div className="flex items-center gap-1 text-amber-400">
+                        <Star size={15} fill="currentColor" />
+                        <span className="text-sm font-bold text-dark">{venue.rating || '4.5'}</span>
+                      </div>
+                      <span className="flex items-center gap-1 text-slate-900 text-sm font-bold group-hover:text-amber-600 transition-colors">
+                        Detay <ChevronRight size={15} />
+                      </span>
+                    </div>
                   </div>
                 </motion.div>
               );

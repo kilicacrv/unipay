@@ -460,11 +460,11 @@ const QRScanner = () => {
                     }
                     className="w-full text-left bg-slate-50 hover:bg-amber-50/70 border border-slate-200 hover:border-primary rounded-2xl p-3 flex items-center gap-3.5 transition-all active:scale-[0.98] group"
                   >
-                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-900 shrink-0 flex items-center justify-center">
+                    <div className="w-20 h-20 rounded-2xl overflow-hidden bg-white border border-slate-200/80 p-1 shrink-0 flex items-center justify-center shadow-sm">
                       {disc.image_url ? (
-                        <img src={disc.image_url} alt={disc.title} className="w-full h-full object-cover" />
+                        <img src={disc.image_url} alt={disc.title} className="max-w-full max-h-full w-auto h-auto object-contain rounded-xl" />
                       ) : (
-                        <Tag size={22} className="text-primary" />
+                        <Tag size={22} className="text-amber-500" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -534,7 +534,9 @@ const QRScanner = () => {
             {businessName && (
               <div className="w-full bg-amber-50 border border-amber-200/70 rounded-2xl p-3 mb-4 flex items-center gap-3 text-left">
                 {discountImage ? (
-                  <img src={discountImage} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                  <div className="w-14 h-14 rounded-xl bg-white border border-amber-200/70 p-1 flex items-center justify-center shrink-0">
+                    <img src={discountImage} alt="" className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg" />
+                  </div>
                 ) : (
                   <div className="w-11 h-11 rounded-xl bg-slate-900 text-primary flex items-center justify-center shrink-0">
                     <Tag size={18} />

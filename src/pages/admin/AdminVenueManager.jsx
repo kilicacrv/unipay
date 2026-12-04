@@ -548,11 +548,11 @@ const AdminVenueManager = () => {
               type="button"
               disabled={uploadingLogo}
               onClick={() => logoInputRef.current?.click()}
-              className="relative w-24 h-24 rounded-3xl overflow-hidden bg-white border-2 border-white/20 shrink-0 group shadow-2xl"
+              className="relative w-28 h-28 rounded-3xl overflow-hidden bg-white p-1.5 border-2 border-white/30 shrink-0 group shadow-2xl flex items-center justify-center"
               title="Profil fotoğrafını değiştir"
             >
               {profileForm.image_url ? (
-                <img src={profileForm.image_url} alt={venue.name} className="w-full h-full object-cover" />
+                <img src={profileForm.image_url} alt={venue.name} className="max-w-full max-h-full w-auto h-auto object-contain rounded-2xl" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-slate-300">
                   <Store size={36} />
@@ -643,9 +643,9 @@ const AdminVenueManager = () => {
           <div className="space-y-6">
             <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm flex flex-col items-center text-center">
               <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Profil Fotoğrafı / Logo</h3>
-              <div className="w-40 h-40 rounded-3xl overflow-hidden bg-slate-50 border-2 border-dashed border-slate-200 mb-4 flex items-center justify-center">
+              <div className="w-full max-w-[260px] min-h-[160px] rounded-3xl overflow-hidden bg-white p-3 border-2 border-slate-200 mb-4 flex items-center justify-center shadow-sm">
                 {profileForm.image_url ? (
-                  <img src={profileForm.image_url} alt={venue.name} className="w-full h-full object-cover" />
+                  <img src={profileForm.image_url} alt={venue.name} className="w-full h-auto max-h-[260px] object-contain mx-auto block rounded-2xl" />
                 ) : (
                   <Store size={48} className="text-slate-300" />
                 )}
@@ -863,7 +863,7 @@ const AdminVenueManager = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
             {discounts.map((d) => {
               const priceBased = isPriceDiscount(d);
               const pct = getDiscountRate(d);
@@ -874,38 +874,39 @@ const AdminVenueManager = () => {
                     d.is_featured ? 'border-primary ring-2 ring-primary/30' : 'border-slate-200'
                   }`}
                 >
-                  <div className="relative h-40 bg-slate-900">
+                  <div className="relative w-full bg-white border-b border-slate-100 overflow-hidden">
                     {d.image_url ? (
-                      <img src={d.image_url} alt={d.title} className="w-full h-full object-cover" />
+                      <img src={d.image_url} alt={d.title} className="w-full h-auto max-h-[300px] object-contain mx-auto block" />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-white/20">
+                      <div className="w-full h-40 bg-slate-100 flex items-center justify-center text-slate-300">
                         <Tag size={36} />
                       </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-transparent" />
                     <button
                       onClick={() => setDiscountFeatured(d)}
-                      className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-black flex items-center gap-1 ${
-                        d.is_featured ? 'bg-primary text-slate-950' : 'bg-black/50 text-white hover:bg-black/70'
+                      className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-black flex items-center gap-1 shadow-sm ${
+                        d.is_featured
+                          ? 'bg-primary text-slate-950'
+                          : 'bg-white/95 text-slate-700 border border-slate-200/80 hover:bg-slate-900 hover:text-white'
                       }`}
                     >
                       <Star size={11} fill={d.is_featured ? 'currentColor' : 'none'} />
                       {d.is_featured ? 'Vitrinde Önde' : 'Öne Çıkar'}
                     </button>
-                    <div className="absolute bottom-3 left-4 right-4">
-                      {priceBased ? (
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-sm text-slate-300 line-through font-bold">{formatTRY(d.original_price)}</span>
-                          <ArrowRight size={12} className="text-primary" />
-                          <span className="text-2xl font-black text-primary">{formatTRY(d.discounted_price)}</span>
-                        </div>
-                      ) : (
-                        <span className="text-2xl font-black text-primary">%{pct} İNDİRİM</span>
-                      )}
-                    </div>
                   </div>
 
                   <div className="p-5 flex-1 flex flex-col">
+                    <div className="mb-3 inline-flex items-baseline gap-2 flex-wrap self-start bg-slate-900 text-white px-3 py-1.5 rounded-xl">
+                      {priceBased ? (
+                        <>
+                          <span className="text-xs text-slate-400 line-through font-bold">{formatTRY(d.original_price)}</span>
+                          <ArrowRight size={11} className="text-primary" />
+                          <span className="text-lg font-black text-primary leading-none">{formatTRY(d.discounted_price)}</span>
+                        </>
+                      ) : (
+                        <span className="text-lg font-black text-primary leading-none">%{pct} İNDİRİM</span>
+                      )}
+                    </div>
                     <h3 className="font-black text-slate-900 text-sm mb-1">{d.title}</h3>
                     <p className="text-xs text-slate-500 font-medium line-clamp-2 mb-4">
                       {d.description || 'Açıklama girilmemiş.'}
@@ -1176,12 +1177,12 @@ const AdminVenueManager = () => {
                   }}
                 />
                 {discountImagePreview ? (
-                  <div className="relative h-36 rounded-2xl overflow-hidden border border-slate-200">
-                    <img src={discountImagePreview} alt="" className="w-full h-full object-cover" />
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-white p-2">
+                    <img src={discountImagePreview} alt="" className="w-full h-auto max-h-[240px] object-contain mx-auto block rounded-xl" />
                     <button
                       type="button"
                       onClick={() => discountFileRef.current?.click()}
-                      className="absolute bottom-2 right-2 bg-slate-900/80 text-white text-[10px] font-black px-3 py-1.5 rounded-lg"
+                      className="absolute bottom-3 right-3 bg-slate-900/85 text-white text-[10px] font-black px-3 py-1.5 rounded-lg shadow-md"
                     >
                       Değiştir
                     </button>

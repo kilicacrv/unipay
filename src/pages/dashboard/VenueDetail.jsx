@@ -18,6 +18,7 @@ const VenueDetail = () => {
   const [hasVisited, setHasVisited] = useState(false);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
+  const [lightboxImage, setLightboxImage] = useState(null);
 
   useEffect(() => {
     fetchVenueDetails();
@@ -139,165 +140,212 @@ const VenueDetail = () => {
   }
 
   return (
-    <div className="min-h-screen bg-white pb-28 font-sans">
-      {/* Image Gallery / Hero */}
-      <div className="relative h-[45vh] bg-slate-100 overflow-hidden">
-        <img src={venue.image_url || 'https://via.placeholder.com/800x600?text=Mekan'} className="w-full h-full object-cover scale-105 hover:scale-100 transition-transform duration-1000" alt={venue.name} />
-        
-        {/* Header Actions */}
-        <div className="absolute top-8 inset-x-6 flex justify-between items-center z-20">
-          <button 
+    <div className="min-h-screen bg-slate-50 pb-28 font-sans">
+      {/* Top Action Bar */}
+      <div className="sticky top-0 z-30 bg-white/90 backdrop-blur-xl border-b border-slate-100">
+        <div className="max-w-lg mx-auto px-4 py-3 flex justify-between items-center">
+          <button
             onClick={() => navigate(-1)}
-            className="w-12 h-12 bg-white/10 backdrop-blur-xl rounded-2xl flex items-center justify-center text-white border border-white/10 hover:bg-white/20 transition-all shadow-2xl"
+            className="w-10 h-10 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-800 hover:bg-slate-200 transition-all"
+            title="Geri Dön"
           >
-            <ChevronLeft size={24} />
+            <ChevronLeft size={22} />
           </button>
-          <div className="flex gap-3">
-            <button 
+          <span className="text-xs font-black text-slate-900 uppercase tracking-widest truncate px-3">
+            {venue.name}
+          </span>
+          <div className="flex gap-2">
+            <button
               onClick={toggleFavorite}
-              className={`w-12 h-12 backdrop-blur-xl rounded-2xl flex items-center justify-center border border-white/10 transition-all shadow-2xl ${isFavorite ? 'bg-rose-500 text-white' : 'bg-white/10 text-white hover:bg-white/20'}`}
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center border transition-all ${
+                isFavorite
+                  ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/20'
+                  : 'bg-slate-100 text-slate-700 border-slate-200/60 hover:bg-rose-50 hover:text-rose-500'
+              }`}
+              title="Favorilere Ekle"
             >
-              <Heart size={20} fill={isFavorite ? "currentColor" : "none"} strokeWidth={2.5} />
+              <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} strokeWidth={2.5} />
             </button>
-            <button className="w-12 h-12 bg-white/10 backdrop-blur-xl rounded-2xl flex items-center justify-center text-white border border-white/10 hover:bg-white/20 transition-all shadow-2xl">
-              <Share2 size={20} />
+            <button
+              onClick={() => {
+                if (navigator.share) {
+                  navigator.share({ title: venue.name, url: window.location.href }).catch(() => {});
+                } else {
+                  navigator.clipboard?.writeText(window.location.href);
+                }
+              }}
+              className="w-10 h-10 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-700 border border-slate-200/60 hover:bg-slate-200 transition-all"
+              title="Paylaş"
+            >
+              <Share2 size={18} />
             </button>
           </div>
-        </div>
-
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-
-        {/* Floating Info Overlay */}
-        <div className="absolute -bottom-1 inset-x-0 p-6 pt-20 bg-gradient-to-t from-white via-white/80 to-transparent">
-          <div className="flex justify-between items-end mb-2">
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="bg-primary text-dark text-[8px] font-black px-2 py-0.5 rounded-md uppercase tracking-widest">{venue.category}</span>
-                <div className="flex items-center gap-1 text-amber-500">
-                  <Star size={12} fill="currentColor" />
-                  <span className="text-[10px] font-black">{averageRating}</span>
-                </div>
-              </div>
-              <h1 className="text-3xl font-black text-slate-900 tracking-tighter leading-none">{venue.name}</h1>
-            </div>
-          </div>
-          <p className="text-xs text-slate-400 font-bold uppercase tracking-widest flex items-center gap-2">
-             {venue.address || 'Bosna Hersek Mahallesi, Konya'}
-          </p>
         </div>
       </div>
 
-      <main className="p-6 space-y-10 max-w-lg mx-auto">
+      {/* Prominent Natural-Ratio Venue Showcase */}
+      <div className="max-w-lg mx-auto px-4 pt-5">
+        <div className="bg-white rounded-[2rem] border border-slate-200/80 shadow-[0_14px_40px_rgba(15,23,42,0.07)] overflow-hidden">
+          <div
+            onClick={() => venue.image_url && setLightboxImage({ src: venue.image_url, title: venue.name })}
+            className="w-full bg-white flex items-center justify-center overflow-hidden cursor-zoom-in border-b border-slate-100"
+          >
+            <img
+              src={venue.image_url || 'https://via.placeholder.com/800x600?text=Mekan'}
+              className="w-full h-auto max-h-[440px] object-contain mx-auto block transition-transform duration-500 hover:scale-[1.015]"
+              alt={venue.name}
+            />
+          </div>
+
+          <div className="p-6">
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="bg-primary text-dark text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest">
+                  {venue.category}
+                </span>
+                <div className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200/60 text-amber-600 px-2.5 py-1 rounded-lg">
+                  <Star size={12} fill="currentColor" />
+                  <span className="text-[11px] font-black">{averageRating}</span>
+                </div>
+              </div>
+              {discounts.length > 0 && (
+                <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-lg uppercase tracking-wider">
+                  {discounts.length} Aktif Fırsat
+                </span>
+              )}
+            </div>
+            <h1 className="text-3xl font-black text-slate-900 tracking-tighter leading-tight mb-2">{venue.name}</h1>
+            <p className="text-xs text-slate-500 font-semibold flex items-center gap-1.5 leading-relaxed">
+              <MapPin size={13} className="text-slate-400 shrink-0" />
+              {venue.address || 'Bosna Hersek Mahallesi, Konya'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <main className="p-4 pt-6 space-y-8 max-w-lg mx-auto">
         {/* Actions Row */}
-        <div className="flex gap-4 overflow-x-auto no-scrollbar py-2">
+        <div className="flex gap-3 overflow-x-auto no-scrollbar py-1">
           <button 
             onClick={() => {
               const url = getVenueMapsUrl(venue);
               if (url) window.open(url, '_blank');
             }}
-            className="flex-1 min-w-[140px] bg-primary text-dark py-5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(255,214,0,0.3)] hover:scale-105 transition-all"
+            className="flex-1 min-w-[140px] bg-primary text-dark py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(255,214,0,0.3)] hover:brightness-95 transition-all"
           >
             <Navigation size={18} strokeWidth={2.5} /> Yol Tarifi
           </button>
           {venue.phone && (
             <button 
               onClick={() => window.open(`tel:${venue.phone}`, '_self')}
-              className="w-16 h-16 bg-slate-50 text-slate-900 rounded-2xl flex items-center justify-center border border-slate-100 shadow-sm active:scale-90 transition-all shrink-0"
+              className="w-14 h-14 bg-white text-slate-900 rounded-2xl flex items-center justify-center border border-slate-200 shadow-sm active:scale-90 transition-all shrink-0"
             >
-              <Smartphone size={22} />
+              <Smartphone size={20} />
             </button>
           )}
           {venue.instagram && (
             <button 
               onClick={() => window.open(`https://instagram.com/${venue.instagram.replace('@', '')}`, '_blank')}
-              className="w-16 h-16 rounded-2xl flex items-center justify-center text-white shadow-sm active:scale-90 transition-all shrink-0 bg-gradient-to-tr from-yellow-400 via-rose-500 to-purple-600"
+              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-sm active:scale-90 transition-all shrink-0 bg-gradient-to-tr from-yellow-400 via-rose-500 to-purple-600"
             >
-              <AtSign size={22} />
+              <AtSign size={20} />
             </button>
           )}
         </div>
 
         {/* Discounts Section */}
         <section>
-          <div className="flex justify-between items-center mb-6">
+          <div className="flex justify-between items-center mb-4 px-1">
             <h2 className="text-lg font-black text-slate-900 tracking-tight uppercase flex items-center gap-2">
-              <div className="w-2 h-2 bg-primary rounded-full" />
+              <div className="w-2.5 h-2.5 bg-primary rounded-full" />
               Aktif İndirimler
             </h2>
-            <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest">{discounts.length} FIRSAT</span>
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{discounts.length} FIRSAT</span>
           </div>
-          <div className="space-y-4">
+          <div className="space-y-5">
             {discounts.length > 0 ? discounts.map(discount => {
               const priceBased = isPriceDiscount(discount);
               const pct = getDiscountRate(discount);
               return (
-                <div key={discount.id} className="group bg-slate-900 rounded-[2rem] text-white border border-white/5 shadow-2xl relative overflow-hidden">
+                <div
+                  key={discount.id}
+                  className={`group bg-white rounded-[2rem] border shadow-[0_10px_32px_rgba(15,23,42,0.06)] overflow-hidden transition-all ${
+                    discount.is_featured ? 'border-primary ring-2 ring-primary/25' : 'border-slate-200/80'
+                  }`}
+                >
                   {discount.image_url && (
-                    <div className="relative h-40 w-full overflow-hidden">
+                    <div
+                      onClick={() => setLightboxImage({ src: discount.image_url, title: discount.title })}
+                      className="relative w-full bg-white border-b border-slate-100 overflow-hidden cursor-zoom-in"
+                    >
                       <img
                         src={discount.image_url}
                         alt={discount.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-auto max-h-[380px] object-contain mx-auto block group-hover:scale-[1.015] transition-transform duration-500"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/20 to-transparent" />
                       {discount.is_featured && (
-                        <span className="absolute top-3 left-3 bg-primary text-slate-950 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full shadow-md">
+                        <span className="absolute top-3 left-3 bg-primary text-slate-950 text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
                           Öne Çıkan Fırsat
                         </span>
                       )}
                       {priceBased && pct > 0 && (
-                        <span className="absolute top-3 right-3 bg-emerald-500 text-white text-[9px] font-black px-2.5 py-1 rounded-full shadow-md">
+                        <span className="absolute top-3 right-3 bg-emerald-500 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-md">
                           %{pct} TASARRUF
                         </span>
                       )}
                     </div>
                   )}
 
-                  <div className="p-6 flex items-start justify-between gap-4 relative z-10">
+                  <div className="p-5 flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                        <p className="text-[10px] font-black text-primary uppercase tracking-widest opacity-90">
-                          {priceBased ? 'Özel Fiyat' : 'Öğrenciye Özel'}
+                        <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest">
+                          {priceBased ? 'Öğrenciye Özel Fiyat' : 'Öğrenciye Özel İndirim'}
                         </p>
+                        {!discount.image_url && discount.is_featured && (
+                          <span className="bg-primary text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full">
+                            ÖNE ÇIKAN
+                          </span>
+                        )}
                         {!discount.image_url && priceBased && pct > 0 && (
-                          <span className="bg-emerald-500/20 text-emerald-300 text-[9px] font-black px-2 py-0.5 rounded-full">
+                          <span className="bg-emerald-100 text-emerald-700 text-[9px] font-black px-2 py-0.5 rounded-full">
                             %{pct} TASARRUF
                           </span>
                         )}
                       </div>
-                      <h3 className="text-base font-bold tracking-tight group-hover:text-primary transition-colors">
+                      <h3 className="text-lg font-black text-slate-900 tracking-tight leading-snug">
                         {discount.title}
                       </h3>
                       {discount.description && (
-                        <p className="text-xs text-slate-300/90 font-medium leading-relaxed mt-2">
+                        <p className="text-xs text-slate-600 font-medium leading-relaxed mt-2">
                           {discount.description}
                         </p>
                       )}
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="bg-slate-900 text-white px-4 py-3 rounded-2xl text-right shrink-0 shadow-md">
                       {priceBased ? (
                         <>
-                          <p className="text-xs font-bold text-slate-400 line-through decoration-rose-400/80 leading-none mb-1">
+                          <p className="text-[11px] font-bold text-slate-400 line-through decoration-rose-400/90 leading-none mb-1">
                             {formatTRY(discount.original_price)}
                           </p>
-                          <p className="text-3xl font-black text-primary leading-none">
+                          <p className="text-2xl font-black text-primary leading-none">
                             {formatTRY(discount.discounted_price)}
                           </p>
                         </>
                       ) : (
                         <>
-                          <p className="text-3xl font-black text-white leading-none">%{pct}</p>
-                          <p className="text-[8px] font-black text-white/30 uppercase tracking-tighter mt-1">İNDİRİM</p>
+                          <p className="text-2xl font-black text-primary leading-none">%{pct}</p>
+                          <p className="text-[8px] font-black text-white/60 uppercase tracking-widest mt-1">İNDİRİM</p>
                         </>
                       )}
                     </div>
                   </div>
-                  {/* Decorative background circle */}
-                  <div className="absolute -right-8 -bottom-8 w-24 h-24 bg-primary/10 rounded-full blur-2xl group-hover:bg-primary/20 transition-all pointer-events-none" />
                 </div>
               );
             }) : (
-              <p className="text-sm font-bold text-slate-400 text-center py-6">Bu mekan için şu an aktif bir indirim bulunmuyor.</p>
+              <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center">
+                <p className="text-sm font-bold text-slate-400">Bu mekan için şu an aktif bir indirim bulunmuyor.</p>
+              </div>
             )}
           </div>
         </section>
@@ -414,6 +462,32 @@ const VenueDetail = () => {
           </div>
         </section>
       </main>
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-200"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-6 right-6 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+            title="Kapat"
+          >
+            <X size={22} />
+          </button>
+          <img
+            src={lightboxImage.src}
+            alt={lightboxImage.title || ''}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82vh] w-auto h-auto object-contain rounded-3xl bg-white shadow-2xl"
+          />
+          {lightboxImage.title && (
+            <p className="mt-4 text-sm font-bold text-white/90 text-center px-4">{lightboxImage.title}</p>
+          )}
+        </div>
+      )}
 
       {/* Floating CTA */}
       <div className="fixed bottom-8 inset-x-6 z-50 max-w-lg mx-auto">
