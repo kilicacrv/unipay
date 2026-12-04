@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { MapPin, Plus, Trash2, Edit, Save, X, Loader2, Image as ImageIcon, CheckCircle, AlertCircle } from 'lucide-react';
+import { MapPin, Plus, Trash2, Edit, Save, X, Loader2, Image as ImageIcon, CheckCircle, AlertCircle, SlidersHorizontal } from 'lucide-react';
 
 const AdminVenues = () => {
+  const navigate = useNavigate();
   const [venues, setVenues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
@@ -453,18 +455,26 @@ const AdminVenues = () => {
                 <p className="text-xs text-slate-500 font-bold flex items-center gap-2"><MapPin size={14} /> {venue.lat.toFixed(4)}, {venue.lng.toFixed(4)}</p>
                 <p className="text-xs text-slate-400 font-medium truncate italic">{venue.address || 'Adres belirtilmemiş'}</p>
               </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-50">
+              <div className="flex gap-2.5 pt-4 border-t border-slate-50">
+                <button
+                  onClick={() => navigate(`/admin/venues/${venue.id}`)}
+                  className="flex-[2] h-12 bg-slate-900 text-white rounded-2xl flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider hover:bg-slate-800 transition-all shadow-sm"
+                >
+                  <SlidersHorizontal size={15} /> Yönet
+                </button>
                 <button 
                   onClick={() => openEditModal(venue)}
-                  className="flex-1 h-12 bg-slate-50 text-slate-400 rounded-2xl flex items-center justify-center hover:bg-slate-100 hover:text-slate-900 transition-all"
+                  className="w-12 h-12 bg-slate-50 text-slate-400 rounded-2xl flex items-center justify-center hover:bg-slate-100 hover:text-slate-900 transition-all shrink-0"
+                  title="Hızlı Düzenle"
                 >
-                  <Edit size={18} />
+                  <Edit size={17} />
                 </button>
                 <button 
                   onClick={() => deleteVenue(venue.id)}
-                  className="flex-1 h-12 bg-rose-50 text-rose-300 rounded-2xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all shadow-rose-100"
+                  className="w-12 h-12 bg-rose-50 text-rose-300 rounded-2xl flex items-center justify-center hover:bg-rose-500 hover:text-white transition-all shadow-rose-100 shrink-0"
+                  title="Sil"
                 >
-                  <Trash2 size={18} />
+                  <Trash2 size={17} />
                 </button>
               </div>
             </div>

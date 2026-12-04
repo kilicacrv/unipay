@@ -65,6 +65,7 @@ const ChatRoom         = lazy(() => import('./pages/dashboard/ChatRoom'));
 // Admin Pages
 const AdminLayout    = lazy(() => import('./layouts/AdminLayout'));
 const AdminVenues    = lazy(() => import('./pages/admin/AdminVenues'));
+const AdminVenueManager = lazy(() => import('./pages/admin/AdminVenueManager'));
 const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
 const AdminNotifications = lazy(() => import('./pages/admin/AdminNotifications'));
 const AdminFlashCampaigns = lazy(() => import('./pages/admin/AdminFlashCampaigns'));
@@ -102,6 +103,7 @@ function App() {
                 <Route index element={<Admin />} />
                 <Route path="students" element={<AdminStudents />} />
                 <Route path="venues" element={<AdminVenues />} />
+                <Route path="venues/:id" element={<AdminVenueManager />} />
                 <Route path="analytics" element={<AdminAnalytics />} />
                 <Route path="notifications" element={<AdminNotifications />} />
                 <Route path="flash-campaigns" element={<AdminFlashCampaigns />} />
