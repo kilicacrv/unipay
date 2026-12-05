@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
-import { Users, MapPin, BarChart2, LogOut, Bell, Zap, Activity, Image, Menu, X, MessageCircle } from 'lucide-react';
+import { Users, MapPin, BarChart2, LogOut, Bell, Zap, Activity, Image, Menu, X, MessageCircle, Award } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 const AdminLayout = () => {
@@ -18,6 +18,7 @@ const AdminLayout = () => {
     { name: 'Öğrenci Yönetimi', path: '/admin/students', icon: <Users size={18} /> },
     { name: 'Banner Yönetimi', path: '/admin/banners', icon: <Image size={18} /> },
     { name: 'Mekan Yönetimi', path: '/admin/venues', icon: <MapPin size={18} /> },
+    { name: 'Kampüs Elçileri', path: '/admin/ambassadors', icon: <Award size={18} /> },
     { name: 'Analitik', path: '/admin/analytics', icon: <BarChart2 size={18} /> },
     { name: 'Flaş Kampanyalar', path: '/admin/flash-campaigns', icon: <Zap size={18} /> },
     { name: 'Duyurular', path: '/admin/notifications', icon: <Bell size={18} /> },

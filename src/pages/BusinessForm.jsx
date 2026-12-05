@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
-import { Store, CheckCircle, AlertCircle, Users, BarChart2, User, Smartphone, Camera, ArrowRight, ShieldCheck, Zap, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Store, CheckCircle, AlertCircle, Users, BarChart2, User, Smartphone, Camera, ArrowRight, ShieldCheck, Zap, Sparkles, Award, Tag } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+
+const BUSINESS_CATEGORIES = [
+  'Cafe', 'Restoran', 'Tatlı', 'Giyim', 'Eğlence', 'Kırtasiye', 'Kişisel Bakım', 'Teknoloji', 'Spor', 'Market', 'Eğitim'
+];
 
 const fadeUp = (delay = 0) => ({
   initial: { opacity: 0, y: 20 },
@@ -29,10 +33,21 @@ const PERKS = [
 ];
 
 const BusinessForm = () => {
-  const [form, setForm] = useState({ business: '', name: '', phone: '', instagram: '' });
+  const location = useLocation();
+  const [form, setForm] = useState({ business: '', category: 'Cafe', name: '', phone: '', instagram: '', refCode: '' });
+  const [refFromUrl, setRefFromUrl] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const ref = params.get('ref');
+    if (ref && ref.trim()) {
+      setForm((prev) => ({ ...prev, refCode: ref.trim().toUpperCase() }));
+      setRefFromUrl(true);
+    }
+  }, [location.search]);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -47,14 +62,30 @@ const BusinessForm = () => {
     }
     setLoading(true);
     try {
-      const { error: dbError } = await supabase.from('business_applications').insert([{
-        business_name: form.business,
-        contact_name: form.name,
-        phone: form.phone,
-        instagram: form.instagram || null,
-        status: 'bekliyor'
-      }]);
-      if (dbError) throw dbError;
+      const { error: rpcError } = await supabase.rpc('submit_business_application_with_ref', {
+        p_business_name: form.business,
+        p_contact_name: form.name,
+        p_phone: form.phone,
+        p_instagram: form.instagram || null,
+        p_category: form.category || 'Cafe',
+        p_ref_code: form.refCode || null
+      });
+
+      if (rpcError) {
+        // Eğer setup_ambassadors.sql henüz çalıştırılmadıysa eski tabloya güvenle kaydet
+        if (rpcError.message?.includes('submit_business_application_with_ref')) {
+          const { error: dbError } = await supabase.from('business_applications').insert([{
+            business_name: form.business,
+            contact_name: form.name,
+            phone: form.phone,
+            instagram: form.instagram || null,
+            status: 'bekliyor'
+          }]);
+          if (dbError) throw dbError;
+        } else {
+          throw rpcError;
+        }
+      }
       setSubmitted(true);
     } catch (err) {
       setError('Bir hata oluştu: ' + err.message);
@@ -184,6 +215,16 @@ const BusinessForm = () => {
                   </p>
                 </div>
 
+                {refFromUrl && form.refCode && (
+                  <div className="mb-5 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-emerald-800 text-xs font-bold">
+                    <Award size={16} className="text-emerald-600 shrink-0" />
+                    <span>
+                      Kampüs Elçisi Referansı Aktif:{' '}
+                      <strong className="font-mono bg-emerald-100 px-1.5 py-0.5 rounded">{form.refCode}</strong>
+                    </span>
+                  </div>
+                )}
+
                 {error && (
                   <motion.div
                     initial={{ opacity: 0, y: -8 }}
@@ -255,6 +296,38 @@ const BusinessForm = () => {
                       onChange={handleChange}
                       placeholder="Instagram Kullanıcı Adı (Opsiyonel)"
                       className="flex-1 min-w-0 py-3.5 pr-4 font-medium text-slate-800 outline-none placeholder:text-slate-400 bg-transparent text-sm"
+                    />
+                  </div>
+
+                  {/* Kategori */}
+                  <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary/50 focus-within:bg-white transition-all">
+                    <div className="flex items-center pl-4 pr-3 shrink-0 text-slate-400">
+                      <Tag size={16} />
+                    </div>
+                    <select
+                      name="category"
+                      value={form.category}
+                      onChange={handleChange}
+                      className="flex-1 min-w-0 py-3.5 pr-4 font-medium text-slate-800 outline-none bg-transparent text-sm"
+                    >
+                      {BUSINESS_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Kampüs Elçisi Referans Kodu (Opsiyonel) */}
+                  <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary/50 focus-within:bg-white transition-all">
+                    <div className="flex items-center pl-4 pr-3 shrink-0 text-slate-400">
+                      <Award size={16} />
+                    </div>
+                    <input
+                      type="text"
+                      name="refCode"
+                      value={form.refCode}
+                      onChange={handleChange}
+                      placeholder="Kampüs Elçisi Kodu (Varsa — Örn: KP-7H4K2)"
+                      className="flex-1 min-w-0 py-3.5 pr-4 font-bold font-mono text-slate-800 outline-none placeholder:font-sans placeholder:font-medium placeholder:text-slate-400 bg-transparent text-sm"
                     />
                   </div>
 

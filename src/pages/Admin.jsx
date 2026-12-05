@@ -90,22 +90,42 @@ const Admin = () => {
       
       // İşletme onaylandığında otomatik Mekan (Venue) oluştur
       if (status === 'onaylandi' && updatedBiz) {
-        const { error: venueError } = await supabase.from('venues').insert({
+        const venueInsertPayload = {
           name: updatedBiz.business_name,
-          category: 'Cafe', // Varsayılan kategori
+          category: updatedBiz.category || 'Cafe',
           phone: updatedBiz.phone,
           instagram: updatedBiz.instagram || '',
           lat: 38.0232, // Bosna default koordinatları
           lng: 32.5103,
           rating: 5.0,
-          address: 'Bosna Hersek Mh.', // Varsayılan
-          image_url: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&q=80&w=800' // Varsayılan resim
-        });
-        
+          address: 'Bosna Hersek Mh.',
+          image_url: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&q=80&w=800',
+          ...(updatedBiz.ambassador_user_id ? { ambassador_user_id: updatedBiz.ambassador_user_id } : {}),
+          ...(updatedBiz.ambassador_code ? { ambassador_code: updatedBiz.ambassador_code } : {})
+        };
+
+        const { data: createdVenue, error: venueError } = await supabase
+          .from('venues')
+          .insert(venueInsertPayload)
+          .select('id')
+          .single();
+
         if (venueError) {
           console.error("Mekan oluşturulamadı:", venueError);
           alert("İşletme onaylandı ancak mekanlar sekmesine eklenirken hata oluştu: " + venueError.message + " Detaylar konsolda.");
         } else {
+          // Eğer bu işletme bir Kampüs Elçisi referansıyla geldiyse 500 ₺ hak edişi aç & venue_id bağla
+          if (createdVenue?.id && (updatedBiz.ambassador_user_id || updatedBiz.ambassador_code)) {
+            await supabase
+              .from('ambassador_referrals')
+              .update({
+                status: 'anlasildi',
+                venue_id: String(createdVenue.id),
+                deal_reward_status: 'hak_edildi',
+                approved_at: new Date().toISOString()
+              })
+              .eq('application_id', String(updatedBiz.id));
+          }
           alert("İşletme onaylandı ve mekan listesine otomatik eklendi. Detayları Mekan Yönetimi sayfasından düzenleyebilirsiniz.");
         }
       }
@@ -222,6 +242,13 @@ const Admin = () => {
                             <div className="flex items-center gap-2">👤 <span className="font-medium">{app.contact_name}</span></div>
                             <div className="flex items-center gap-2">📱 <span className="font-medium">{app.phone}</span></div>
                             {app.instagram && <div className="flex items-center gap-2">📸 <span className="font-medium">@{app.instagram}</span></div>}
+                            {app.ambassador_code && (
+                              <div className="flex items-center gap-1.5 col-span-full mt-1">
+                                <span className="bg-slate-900 text-primary text-[11px] font-black font-mono px-2.5 py-0.5 rounded-lg">
+                                  🚀 Kampüs Elçisi: {app.ambassador_code}
+                                </span>
+                              </div>
+                            )}
                           </>
                         )}
                         <div className="flex items-center gap-2 text-slate-400 text-xs mt-1 col-span-full">

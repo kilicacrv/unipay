@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Scan, History, ChevronRight, User, Loader2, Zap, Clock, Bell, AlertTriangle, CheckCircle } from 'lucide-react';
+import { Scan, History, ChevronRight, User, Loader2, Zap, Clock, Bell, AlertTriangle, CheckCircle, Award } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
@@ -293,6 +293,30 @@ const StudentDashboard = () => {
           <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-40 h-40 bg-primary/5 rounded-full blur-3xl -ml-20 -mb-20 pointer-events-none" />
         </div>
+
+        {/* Kampüs Elçisi Banner */}
+        <button
+          onClick={() => navigate('/dashboard/elci')}
+          className="w-full bg-white rounded-[1.5rem] p-3.5 border border-amber-200/80 shadow-sm flex items-center justify-between gap-3 hover:border-primary transition-all active:scale-[0.99] text-left"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-slate-900 text-primary flex items-center justify-center shrink-0 shadow-sm">
+              <Award size={19} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-black text-slate-900 truncate">Kampüs Elçisi Ol, Nakit Kazan!</p>
+                <span className="bg-emerald-100 text-emerald-700 text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0">
+                  1.500 ₺
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-500 font-semibold truncate mt-0.5">
+                Anlaşma başı 500 ₺ · 20 farklı QR'da +1.000 ₺ bonus
+              </p>
+            </div>
+          </div>
+          <ChevronRight size={17} className="text-slate-400 shrink-0" />
+        </button>
 
         {/* Categories (Pills) */}
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar -mx-4 px-4 snap-x">

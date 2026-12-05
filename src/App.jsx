@@ -61,11 +61,13 @@ const Kesfet           = lazy(() => import('./pages/dashboard/Kesfet'));
 const CreatePost       = lazy(() => import('./pages/dashboard/CreatePost'));
 const ChatList         = lazy(() => import('./pages/dashboard/ChatList'));
 const ChatRoom         = lazy(() => import('./pages/dashboard/ChatRoom'));
+const CampusAmbassador = lazy(() => import('./pages/dashboard/CampusAmbassador'));
 
 // Admin Pages
 const AdminLayout    = lazy(() => import('./layouts/AdminLayout'));
 const AdminVenues    = lazy(() => import('./pages/admin/AdminVenues'));
 const AdminVenueManager = lazy(() => import('./pages/admin/AdminVenueManager'));
+const AdminAmbassadors = lazy(() => import('./pages/admin/AdminAmbassadors'));
 const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
 const AdminNotifications = lazy(() => import('./pages/admin/AdminNotifications'));
 const AdminFlashCampaigns = lazy(() => import('./pages/admin/AdminFlashCampaigns'));
@@ -104,6 +106,7 @@ function App() {
                 <Route path="students" element={<AdminStudents />} />
                 <Route path="venues" element={<AdminVenues />} />
                 <Route path="venues/:id" element={<AdminVenueManager />} />
+                <Route path="ambassadors" element={<AdminAmbassadors />} />
                 <Route path="analytics" element={<AdminAnalytics />} />
                 <Route path="notifications" element={<AdminNotifications />} />
                 <Route path="flash-campaigns" element={<AdminFlashCampaigns />} />
@@ -171,6 +174,11 @@ function App() {
               <Route path="/dashboard/sohbet/:roomId" element={
                 <LaunchGate>
                   <ProtectedRoute allowedRole="student"><ChatRoom /></ProtectedRoute>
+                </LaunchGate>
+              } />
+              <Route path="/dashboard/elci" element={
+                <LaunchGate>
+                  <ProtectedRoute allowedRole="student"><CampusAmbassador /></ProtectedRoute>
                 </LaunchGate>
               } />
 

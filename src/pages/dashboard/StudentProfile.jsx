@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Mail, Smartphone, GraduationCap, LogOut, ShieldCheck, Zap, History, Edit, Check, X, Heart, ChevronRight } from 'lucide-react';
+import { User, Mail, Smartphone, GraduationCap, LogOut, ShieldCheck, Zap, History, Edit, Check, X, Heart, ChevronRight, Award } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { signOut, supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
@@ -172,6 +172,31 @@ const StudentProfile = () => {
             </div>
 
             <div className="space-y-4">
+              {/* Kampüs Elçisi Banner */}
+              <button
+                onClick={() => navigate('/dashboard/elci')}
+                className="w-full bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl p-4 border border-primary/30 shadow-lg flex items-center justify-between hover:brightness-105 transition-all active:scale-[0.99] relative overflow-hidden"
+              >
+                <div className="flex items-center gap-3 relative z-10">
+                  <div className="w-11 h-11 bg-primary text-slate-950 rounded-2xl flex items-center justify-center shrink-0 shadow-md">
+                    <Award size={20} />
+                  </div>
+                  <div className="text-left">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-black text-white">Kampüs Elçisi Ol</p>
+                      <span className="bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-md">
+                        1.500 ₺
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-300 mt-0.5">
+                      İşletme getir 500 ₺ + 20 QR'da 1.000 ₺ kazan
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight size={18} className="text-primary shrink-0 relative z-10" />
+                <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-primary/15 rounded-full blur-xl pointer-events-none" />
+              </button>
+
               <button
                 onClick={() => navigate('/dashboard/favorites')}
                 className="w-full bg-white rounded-3xl p-4 border border-slate-200 shadow-sm flex items-center justify-between hover:border-rose-200 transition-all active:scale-[0.99]"
