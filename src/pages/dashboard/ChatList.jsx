@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   MessageCircle,
   Search,
@@ -12,7 +13,15 @@ import {
   Check,
   Sparkles,
   UserPlus,
-  AlertCircle
+  AlertCircle,
+  KeyRound,
+  Copy,
+  QrCode,
+  Lock,
+  Globe,
+  LogIn,
+  AtSign,
+  SlidersHorizontal
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import StudentBottomNav from '../../components/StudentBottomNav';
@@ -35,21 +44,25 @@ const formatTimeShort = (iso) => {
 
 const ChatList = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+
   const [loading, setLoading] = useState(true);
   const [isVerified, setIsVerified] = useState(true);
   const [setupMissing, setSetupMissing] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
+  const [myProfile, setMyProfile] = useState(null);
+  const [onlineCount, setOnlineCount] = useState(1);
 
   const [rooms, setRooms] = useState([]);
   const [filterTab, setFilterTab] = useState('all'); // 'all' | 'channels' | 'direct' | 'requests'
   const [searchQuery, setSearchQuery] = useState('');
 
-  // New Chat / Group Modal
+  // New Chat / Group / Join Modal (Rehbersiz!)
   const [showNewModal, setShowNewModal] = useState(false);
-  const [modalTab, setModalTab] = useState('dm'); // 'dm' | 'group'
-  const [students, setStudents] = useState([]);
-  const [studentSearch, setStudentSearch] = useState('');
-  const [loadingStudents, setLoadingStudents] = useState(false);
+  const [modalTab, setModalTab] = useState('dm'); // 'dm' | 'group' | 'join'
+  const [dmCodeInput, setDmCodeInput] = useState('');
+  const [groupCodeInput, setGroupCodeInput] = useState('');
+  const [modalError, setModalError] = useState('');
   const [creatingRoom, setCreatingRoom] = useState(false);
 
   // Group Form
@@ -58,6 +71,21 @@ const ChatList = () => {
   const [groupIcon, setGroupIcon] = useState('☕');
   const [selectedMembers, setSelectedMembers] = useState([]);
 
+  // My Code & Privacy Modal
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [copiedKey, setCopiedKey] = useState('');
+  const [usernameInput, setUsernameInput] = useState('');
+  const [dmPolicy, setDmPolicy] = useState('channels_and_code');
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [privacyFeedback, setPrivacyFeedback] = useState(null);
+
+  const copyText = (val, key) => {
+    if (!val) return;
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(''), 1800);
+  };
+
   const loadRooms = useCallback(async (uid) => {
     try {
       const [roomsRes, partsRes] = await Promise.all([
@@ -65,9 +93,7 @@ const ChatList = () => {
           .from('chat_rooms')
           .select('*')
           .order('last_message_at', { ascending: false }),
-        supabase
-          .from('chat_participants')
-          .select('*')
+        supabase.from('chat_participants').select('*')
       ]);
 
       if (roomsRes.error) {
@@ -85,7 +111,7 @@ const ChatList = () => {
       const allRooms = roomsRes.data || [];
       const allParts = partsRes.data || [];
 
-      // DM'lerdeki karşı kullanıcı profillerini tek sorguda çek
+      // Sadece mevcut DM odalarındaki karşı profilleri çek (RLS zaten koruyor)
       const otherUserIds = new Set();
       allRooms.forEach((room) => {
         if (room.type === 'direct') {
@@ -159,9 +185,12 @@ const ChatList = () => {
 
   useEffect(() => {
     let channel;
+    let presenceChannel;
 
     const init = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
       if (!user) {
         navigate('/login');
         return;
@@ -186,7 +215,7 @@ const ChatList = () => {
         return;
       }
 
-      // Kullanıcının profilini profiles tablosunda güncel tut
+      // Kullanıcının kendi profilini senkronize et ve çek
       try {
         await supabase.from('profiles').upsert(
           {
@@ -202,9 +231,35 @@ const ChatList = () => {
           },
           { onConflict: 'id' }
         );
+
+        const { data: ownProf } = await supabase
+          .from('profiles')
+          .select('id, full_name, username, campus_code, dm_policy, university')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (ownProf) {
+          setMyProfile(ownProf);
+          setUsernameInput(ownProf.username || '');
+          setDmPolicy(ownProf.dm_policy || 'channels_and_code');
+        }
       } catch (_) {}
 
       await loadRooms(user.id);
+
+      // URL'den gelen davet kodlarını otomatik yakala (?add=KP-XXXX veya ?join=KPXXXX)
+      const params = new URLSearchParams(location.search);
+      const addCode = params.get('add');
+      const joinCode = params.get('join');
+      if (addCode) {
+        setDmCodeInput(addCode.toUpperCase());
+        setModalTab('dm');
+        setShowNewModal(true);
+      } else if (joinCode) {
+        setGroupCodeInput(joinCode.toUpperCase());
+        setModalTab('join');
+        setShowNewModal(true);
+      }
 
       // Anlık güncelleme (Realtime)
       channel = supabase
@@ -220,50 +275,106 @@ const ChatList = () => {
           () => loadRooms(user.id)
         )
         .subscribe();
+
+      // Canlı aktif öğrenci sayısı (Presence)
+      presenceChannel = supabase.channel('campus_chat_global_presence', {
+        config: { presence: { key: user.id } }
+      });
+      presenceChannel
+        .on('presence', { event: 'sync' }, () => {
+          const state = presenceChannel.presenceState();
+          setOnlineCount(Math.max(1, Object.keys(state).length));
+        })
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') {
+            await presenceChannel.track({ online_at: new Date().toISOString() });
+          }
+        });
     };
 
     init();
 
     return () => {
       if (channel) supabase.removeChannel(channel);
+      if (presenceChannel) supabase.removeChannel(presenceChannel);
     };
-  }, [navigate, loadRooms]);
+  }, [navigate, loadRooms, location.search]);
 
-  const openNewModal = async (initialTab = 'dm') => {
+  // Sadece daha önce onaylı DM'in olan arkadaşlar (Grup kurarken yabancılar ASLA listelenmez)
+  const myDmContacts = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    rooms.forEach((r) => {
+      if (r.type === 'direct' && r.myStatus === 'accepted' && r.otherProfile?.id) {
+        if (!seen.has(r.otherProfile.id)) {
+          seen.add(r.otherProfile.id);
+          list.push(r.otherProfile);
+        }
+      }
+    });
+    return list;
+  }, [rooms]);
+
+  const openNewModal = (initialTab = 'dm') => {
     setModalTab(initialTab);
-    setShowNewModal(true);
-    setStudentSearch('');
+    setModalError('');
+    setDmCodeInput('');
+    setGroupCodeInput('');
     setSelectedMembers([]);
     setGroupName('');
     setGroupDesc('');
-
-    if (students.length === 0 && currentUser) {
-      setLoadingStudents(true);
-      const { data } = await supabase
-        .from('profiles')
-        .select('id, full_name, university, department, is_verified')
-        .neq('id', currentUser.id)
-        .eq('is_verified', true)
-        .order('full_name', { ascending: true })
-        .limit(100);
-      setStudents(data || []);
-      setLoadingStudents(false);
-    }
+    setShowNewModal(true);
   };
 
-  const startDirectMessage = async (otherUserId) => {
-    if (creatingRoom) return;
+  const handleStartDmByCode = async (e) => {
+    e.preventDefault();
+    const code = dmCodeInput.trim();
+    if (!code || creatingRoom) return;
+    setModalError('');
     setCreatingRoom(true);
     try {
-      const { data: roomId, error } = await supabase.rpc(
-        'get_or_create_direct_room',
-        { other_user_id: otherUserId }
-      );
-      if (error) throw error;
+      const { data: roomId, error } = await supabase.rpc('start_dm_by_code', {
+        p_code: code
+      });
+      if (error) {
+        if (error.message?.includes('start_dm_by_code')) {
+          throw new Error(
+            'Kodla mesaj özelliği için Supabase üzerinde setup_chat_v2.sql dosyasını çalıştırın.'
+          );
+        }
+        throw error;
+      }
       setShowNewModal(false);
       navigate(`/dashboard/sohbet/${roomId}`);
     } catch (err) {
-      alert('Sohbet başlatılamadı: ' + err.message);
+      setModalError(err.message);
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
+  const handleJoinGroupByCode = async (e) => {
+    e.preventDefault();
+    const code = groupCodeInput.trim();
+    if (!code || creatingRoom) return;
+    setModalError('');
+    setCreatingRoom(true);
+    try {
+      const { data: roomId, error } = await supabase.rpc('join_group_by_code', {
+        p_code: code
+      });
+      if (error) {
+        if (error.message?.includes('join_group_by_code')) {
+          throw new Error(
+            'Grup koduyla katılım için Supabase üzerinde setup_chat_v2.sql dosyasını çalıştırın.'
+          );
+        }
+        throw error;
+      }
+      setShowNewModal(false);
+      navigate(`/dashboard/sohbet/${roomId}`);
+    } catch (err) {
+      setModalError(err.message);
     } finally {
       setCreatingRoom(false);
     }
@@ -272,6 +383,7 @@ const ChatList = () => {
   const handleCreateGroup = async (e) => {
     e.preventDefault();
     if (!groupName.trim() || creatingRoom) return;
+    setModalError('');
     setCreatingRoom(true);
     try {
       const { data: roomId, error } = await supabase.rpc('create_group_room', {
@@ -284,9 +396,66 @@ const ChatList = () => {
       setShowNewModal(false);
       navigate(`/dashboard/sohbet/${roomId}`);
     } catch (err) {
-      alert('Grup oluşturulamadı: ' + err.message);
+      setModalError(err.message);
     } finally {
       setCreatingRoom(false);
+    }
+  };
+
+  const handleSavePrivacy = async (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    setSavingPrivacy(true);
+    setPrivacyFeedback(null);
+
+    const cleanedUsername = usernameInput
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9._]/g, '');
+
+    if (cleanedUsername && cleanedUsername.length < 3) {
+      setPrivacyFeedback({
+        type: 'error',
+        text: 'Kullanıcı adı en az 3 karakter olmalıdır (harf, rakam, nokta veya alt çizgi).'
+      });
+      setSavingPrivacy(false);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({
+          username: cleanedUsername || null,
+          dm_policy: dmPolicy
+        })
+        .eq('id', currentUser.id)
+        .select('id, full_name, username, campus_code, dm_policy, university')
+        .single();
+
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Bu @kullanıcıadı başka bir öğrenci tarafından alınmış.');
+        }
+        if (error.message?.includes('dm_policy')) {
+          throw new Error(
+            'Gizlilik ayarları için Supabase üzerinde setup_chat_v2.sql dosyasını çalıştırın.'
+          );
+        }
+        throw error;
+      }
+
+      setMyProfile(data);
+      setUsernameInput(data.username || '');
+      setPrivacyFeedback({
+        type: 'success',
+        text: 'Gizlilik ve profil kod ayarların kaydedildi!'
+      });
+    } catch (err) {
+      setPrivacyFeedback({ type: 'error', text: err.message });
+    } finally {
+      setSavingPrivacy(false);
     }
   };
 
@@ -312,50 +481,67 @@ const ChatList = () => {
 
     if (filterTab === 'channels') return r.type === 'channel';
     if (filterTab === 'direct')
-      return (r.type === 'direct' && r.myStatus === 'accepted') || r.type === 'group';
+      return (
+        (r.type === 'direct' && r.myStatus === 'accepted') || r.type === 'group'
+      );
     if (filterTab === 'requests')
       return r.type === 'direct' && r.myStatus === 'pending';
 
-    // 'all': istekler hariç kanallar, gruplar ve onaylı DM'ler
     return !(r.type === 'direct' && r.myStatus === 'pending');
   });
 
-  const filteredStudents = students.filter(
-    (s) =>
-      !studentSearch ||
-      (s.full_name || '').toLowerCase().includes(studentSearch.toLowerCase()) ||
-      (s.university || '').toLowerCase().includes(studentSearch.toLowerCase())
-  );
+  const inviteUrl = myProfile?.campus_code
+    ? `${window.location.origin}/dashboard/sohbet?add=${myProfile.campus_code}`
+    : '';
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28 font-sans">
       {/* Header */}
       <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-lg rounded-b-[1.75rem]">
-        <div className="max-w-md mx-auto px-5 pt-5 pb-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary">
+        <div className="max-w-md mx-auto px-5 pt-5 pb-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary shrink-0">
                 <MessageCircle size={20} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h1 className="text-lg font-black tracking-tight leading-none">
                   Kampüs Sohbet
                 </h1>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1 flex items-center gap-1">
-                  <ShieldCheck size={11} className="text-emerald-400" />
-                  Sadece Doğrulanmış Öğrenciler
+                <p className="text-[10px] text-slate-400 font-bold mt-1 flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    {onlineCount} aktif
+                  </span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-0.5 truncate">
+                    <ShieldCheck size={11} className="text-primary shrink-0" />
+                    Özel & Güvenli
+                  </span>
                 </p>
               </div>
             </div>
 
             {isVerified && !setupMissing && (
-              <button
-                onClick={() => openNewModal('dm')}
-                className="w-10 h-10 bg-primary text-slate-950 rounded-2xl flex items-center justify-center shadow-lg hover:brightness-110 active:scale-95 transition-all"
-                title="Yeni Sohbet veya Grup"
-              >
-                <Plus size={20} strokeWidth={2.5} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => {
+                    setPrivacyFeedback(null);
+                    setShowPrivacyModal(true);
+                  }}
+                  className="w-10 h-10 bg-white/10 border border-white/10 text-white rounded-2xl flex items-center justify-center hover:bg-white/20 active:scale-95 transition-all"
+                  title="Kampüs Kodum & Gizlilik"
+                >
+                  <QrCode size={18} />
+                </button>
+                <button
+                  onClick={() => openNewModal('dm')}
+                  className="w-10 h-10 bg-primary text-slate-950 rounded-2xl flex items-center justify-center shadow-lg hover:brightness-110 active:scale-95 transition-all"
+                  title="Kodla Mesaj veya Grup"
+                >
+                  <Plus size={20} strokeWidth={2.5} />
+                </button>
+              </div>
             )}
           </div>
 
@@ -368,7 +554,7 @@ const ChatList = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kanal, grup veya kişi ara..."
+                  placeholder="Kanallar ve sohbetlerinde ara..."
                   className="flex-1 bg-transparent text-sm text-white placeholder:text-slate-400 outline-none font-medium"
                 />
                 {searchQuery && (
@@ -386,7 +572,7 @@ const ChatList = () => {
                 {[
                   { key: 'all', label: 'Tümü' },
                   { key: 'channels', label: 'Kanallar' },
-                  { key: 'direct', label: 'Sohbetler' },
+                  { key: 'direct', label: 'Sohbetlerim' },
                   {
                     key: 'requests',
                     label: 'İstekler',
@@ -456,44 +642,134 @@ const ChatList = () => {
                 <code className="bg-amber-100 px-1.5 py-0.5 rounded font-bold">
                   setup_chat.sql
                 </code>{' '}
-                dosyasını Supabase SQL Editor üzerinde çalıştırın.
+                ve{' '}
+                <code className="bg-amber-100 px-1.5 py-0.5 rounded font-bold">
+                  setup_chat_v2.sql
+                </code>{' '}
+                dosyalarını Supabase SQL Editor üzerinde çalıştırın.
               </p>
             </div>
           </div>
         ) : (
-          <div className="space-y-2">
-            {/* Quick Action Strip */}
+          <div className="space-y-2.5">
+            {/* Compact Privacy & Campus Code Strip */}
+            {myProfile?.campus_code && filterTab === 'all' && !searchQuery && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-sm flex items-center justify-between gap-2">
+                <div
+                  onClick={() => {
+                    setPrivacyFeedback(null);
+                    setShowPrivacyModal(true);
+                  }}
+                  className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-slate-900 text-primary flex items-center justify-center shrink-0">
+                    <KeyRound size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                        Kampüs Kodun
+                      </span>
+                      <span
+                        className={`text-[9px] font-black px-1.5 py-0.5 rounded-md ${
+                          dmPolicy === 'code_only'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {dmPolicy === 'code_only' ? '🔒 Gizli' : '💬 İstek Açık'}
+                      </span>
+                    </div>
+                    <p className="text-sm font-black text-slate-900 tracking-wider font-mono truncate">
+                      {myProfile.campus_code}
+                      {myProfile.username ? (
+                        <span className="text-[11px] font-sans font-bold text-slate-400 ml-1.5">
+                          @{myProfile.username}
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => copyText(myProfile.campus_code, 'strip')}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 transition-colors"
+                  >
+                    {copiedKey === 'strip' ? (
+                      <>
+                        <Check size={12} className="text-emerald-600" /> Kopyalandı
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={12} /> Kopyala
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrivacyFeedback(null);
+                      setShowPrivacyModal(true);
+                    }}
+                    className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors"
+                    title="Gizlilik Ayarları"
+                  >
+                    <SlidersHorizontal size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Action Strip (Rehbersiz 3 Aksiyon) */}
             {filterTab === 'all' && !searchQuery && (
-              <div className="grid grid-cols-2 gap-2.5 mb-3">
+              <div className="grid grid-cols-3 gap-2 mb-1">
                 <button
                   onClick={() => openNewModal('dm')}
-                  className="bg-white border border-slate-200/80 rounded-2xl p-3 flex items-center gap-2.5 hover:border-primary transition-all shadow-sm active:scale-[0.98]"
+                  className="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center text-center gap-1.5 hover:border-primary transition-all shadow-sm active:scale-[0.98]"
                 >
-                  <div className="w-9 h-9 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center shrink-0">
-                    <UserPlus size={17} />
+                  <div className="w-8 h-8 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
+                    <UserPlus size={15} />
                   </div>
-                  <div className="text-left">
-                    <p className="text-xs font-black text-slate-900 leading-tight">
-                      Yeni Mesaj
+                  <div>
+                    <p className="text-[11px] font-black text-slate-900 leading-tight">
+                      Kodla Mesaj
                     </p>
-                    <p className="text-[10px] text-slate-400 font-medium">
-                      Öğrenci bul
+                    <p className="text-[9px] text-slate-400 font-medium">
+                      Arkadaş ekle
                     </p>
                   </div>
                 </button>
                 <button
                   onClick={() => openNewModal('group')}
-                  className="bg-white border border-slate-200/80 rounded-2xl p-3 flex items-center gap-2.5 hover:border-primary transition-all shadow-sm active:scale-[0.98]"
+                  className="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center text-center gap-1.5 hover:border-primary transition-all shadow-sm active:scale-[0.98]"
                 >
-                  <div className="w-9 h-9 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center shrink-0">
-                    <Users size={17} />
+                  <div className="w-8 h-8 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center">
+                    <Users size={15} />
                   </div>
-                  <div className="text-left">
-                    <p className="text-xs font-black text-slate-900 leading-tight">
+                  <div>
+                    <p className="text-[11px] font-black text-slate-900 leading-tight">
                       Grup Kur
                     </p>
-                    <p className="text-[10px] text-slate-400 font-medium">
+                    <p className="text-[9px] text-slate-400 font-medium">
                       Kahve / Ders
+                    </p>
+                  </div>
+                </button>
+                <button
+                  onClick={() => openNewModal('join')}
+                  className="bg-white border border-slate-200/80 rounded-2xl p-2.5 flex flex-col items-center text-center gap-1.5 hover:border-primary transition-all shadow-sm active:scale-[0.98]"
+                >
+                  <div className="w-8 h-8 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
+                    <LogIn size={15} />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-black text-slate-900 leading-tight">
+                      Gruba Katıl
+                    </p>
+                    <p className="text-[9px] text-slate-400 font-medium">
+                      Davet koduyla
                     </p>
                   </div>
                 </button>
@@ -510,17 +786,17 @@ const ChatList = () => {
                     ? 'Bekleyen mesaj isteği yok'
                     : 'Henüz sohbet bulunamadı'}
                 </p>
-                <p className="text-xs text-slate-400 font-medium mb-4">
+                <p className="text-xs text-slate-400 font-medium mb-4 leading-relaxed">
                   {filterTab === 'requests'
-                    ? 'Yeni bir öğrenci sana mesaj attığında burada görünür.'
-                    : 'Kampüs kanallarına göz at veya arkadaşlarına mesaj başlat!'}
+                    ? 'Sana Kampüs Koduyla veya kanaldan mesaj isteği geldiğinde burada görünür.'
+                    : 'Arkadaşının Kampüs Kodunu girerek özel mesaj başlatabilir veya kampüs kanallarına göz atabilirsin!'}
                 </p>
                 {filterTab !== 'requests' && (
                   <button
                     onClick={() => openNewModal('dm')}
                     className="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider"
                   >
-                    Sohbet Başlat
+                    Kodla Mesaj Başlat
                   </button>
                 )}
               </div>
@@ -597,17 +873,21 @@ const ChatList = () => {
         )}
       </main>
 
-      {/* New Chat / Group Bottom Sheet Modal */}
+      {/* ════════════════ NEW CHAT / GROUP / JOIN MODAL (REHBERSİZ!) ════════════════ */}
       {showNewModal && (
         <div className="fixed inset-0 z-[70] flex flex-col justify-end">
           <div
             className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
             onClick={() => setShowNewModal(false)}
           />
-          <div className="relative bg-white rounded-t-[2rem] max-h-[85vh] flex flex-col max-w-md w-full mx-auto shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300">
+          <div className="relative bg-white rounded-t-[2rem] max-h-[88vh] flex flex-col max-w-md w-full mx-auto shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <h2 className="text-base font-black text-slate-900">
-                {modalTab === 'dm' ? 'Yeni Mesaj Başlat' : 'Yeni Grup Oluştur'}
+                {modalTab === 'dm'
+                  ? 'Kampüs Koduyla Mesaj'
+                  : modalTab === 'group'
+                  ? 'Yeni Grup Oluştur'
+                  : 'Davet Koduyla Gruba Katıl'}
               </h2>
               <button
                 onClick={() => setShowNewModal(false)}
@@ -617,40 +897,109 @@ const ChatList = () => {
               </button>
             </div>
 
-            {/* Modal Switcher */}
+            {/* 3-Tab Switcher */}
             <div className="px-5 pt-4">
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl">
-                <button
-                  type="button"
-                  onClick={() => setModalTab('dm')}
-                  className={`py-2.5 rounded-xl text-xs font-black transition-all ${
-                    modalTab === 'dm'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'text-slate-500'
-                  }`}
-                >
-                  Birebir Sohbet (DM)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('group')}
-                  className={`py-2.5 rounded-xl text-xs font-black transition-all ${
-                    modalTab === 'group'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'text-slate-500'
-                  }`}
-                >
-                  Grup Oluştur
-                </button>
+              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-2xl">
+                {[
+                  { key: 'dm', label: 'Kodla DM' },
+                  { key: 'group', label: 'Grup Kur' },
+                  { key: 'join', label: 'Gruba Katıl' }
+                ].map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      setModalTab(t.key);
+                      setModalError('');
+                    }}
+                    className={`py-2.5 rounded-xl text-[11px] font-black transition-all ${
+                      modalTab === t.key
+                        ? 'bg-slate-900 text-white shadow-sm'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {modalError && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
+              {/* TAB 1: CODE-BASED PRIVATE DM */}
+              {modalTab === 'dm' && (
+                <form onSubmit={handleStartDmByCode} className="space-y-4">
+                  <div className="bg-emerald-50/70 border border-emerald-200/70 rounded-2xl p-3.5 flex items-start gap-2.5">
+                    <Lock size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-emerald-900 font-semibold leading-relaxed">
+                      Gizlilik gereği öğrenci rehberi kapalıdır. Sadece arkadaşının{' '}
+                      <strong>Kampüs Kodunu</strong> veya{' '}
+                      <strong>@kullanıcıadını</strong> tam girerek mesaj isteği gönderebilirsin.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                      Arkadaşının Kampüs Kodu veya @KullanıcıAdı
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={dmCodeInput}
+                      onChange={(e) => setDmCodeInput(e.target.value)}
+                      placeholder="Örn: KP-7H4K2 veya @alperen"
+                      className="w-full px-4 py-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-black text-slate-900 tracking-wide outline-none focus:border-slate-900"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!dmCodeInput.trim() || creatingRoom}
+                    className="w-full bg-slate-900 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {creatingRoom ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <UserPlus size={16} />
+                    )}
+                    Mesaj İsteği Gönder
+                  </button>
+
+                  {myProfile?.campus_code && (
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                          Senin Kodun (Arkadaşına Ver)
+                        </p>
+                        <p className="text-sm font-black font-mono text-slate-900">
+                          {myProfile.campus_code}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyText(myProfile.campus_code, 'modal')}
+                        className="px-3 py-2 rounded-xl bg-primary text-slate-950 text-[11px] font-black flex items-center gap-1"
+                      >
+                        {copiedKey === 'modal' ? <Check size={13} /> : <Copy size={13} />}
+                        {copiedKey === 'modal' ? 'Kopyalandı' : 'Kopyala'}
+                      </button>
+                    </div>
+                  )}
+                </form>
+              )}
+
+              {/* TAB 2: CREATE GROUP (ONLY EXISTING DM CONTACTS + INVITE CODE) */}
               {modalTab === 'group' && (
                 <form
                   id="create-group-form"
                   onSubmit={handleCreateGroup}
-                  className="space-y-3 pb-3 border-b border-slate-100"
+                  className="space-y-4"
                 >
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     {GROUP_ICONS.map((ic) => (
@@ -668,6 +1017,7 @@ const ChatList = () => {
                       </button>
                     ))}
                   </div>
+
                   <input
                     type="text"
                     required
@@ -676,6 +1026,7 @@ const ChatList = () => {
                     placeholder="Grup adı (Örn: Bosna Kahve Ekibi)"
                     className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 outline-none focus:border-slate-900"
                   />
+
                   <input
                     type="text"
                     value={groupDesc}
@@ -683,82 +1034,96 @@ const ChatList = () => {
                     placeholder="Kısa açıklama (opsiyonel)"
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 outline-none focus:border-slate-900"
                   />
+
+                  <div className="pt-2 border-t border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                      Mevcut Sohbet Arkadaşlarından Ekle (Opsiyonel)
+                    </p>
+                    {myDmContacts.length === 0 ? (
+                      <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-3.5 text-xs text-slate-500 font-medium leading-relaxed">
+                        Grubu tek başına da oluşturabilirsin! Oluşturunca sana özel{' '}
+                        <strong className="text-slate-800">Grup Davet Kodu</strong> çıkacak;
+                        arkadaşların o kodla anında katılabilir.
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-44 overflow-y-auto">
+                        {myDmContacts.map((st) => {
+                          const selected = selectedMembers.includes(st.id);
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => toggleMember(st.id)}
+                              className={`w-full p-2.5 rounded-2xl border flex items-center justify-between transition-all text-left ${
+                                selected
+                                  ? 'border-slate-900 bg-slate-900/5'
+                                  : 'border-slate-100 hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-full bg-primary/30 text-slate-900 font-black flex items-center justify-center shrink-0">
+                                  {(st.full_name || 'Ö').charAt(0).toUpperCase()}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-slate-900 truncate">
+                                    {st.full_name}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400 font-medium truncate">
+                                    {st.university || 'Doğrulanmış Öğrenci'}
+                                  </p>
+                                </div>
+                              </div>
+                              <div
+                                className={`w-5 h-5 rounded-full flex items-center justify-center border-2 ${
+                                  selected
+                                    ? 'bg-slate-900 border-slate-900 text-white'
+                                    : 'border-slate-300'
+                                }`}
+                              >
+                                {selected && <Check size={12} />}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </form>
               )}
 
-              {/* Student Search */}
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
-                <Search size={15} className="text-slate-400" />
-                <input
-                  type="text"
-                  value={studentSearch}
-                  onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Öğrenci adı veya üniversite ara..."
-                  className="flex-1 bg-transparent text-sm font-medium outline-none text-slate-900"
-                />
-              </div>
-
-              {loadingStudents ? (
-                <div className="py-10 flex justify-center text-slate-300">
-                  <Loader2 size={28} className="animate-spin" />
-                </div>
-              ) : filteredStudents.length === 0 ? (
-                <p className="text-center text-xs font-bold text-slate-400 py-8">
-                  Eşleşen doğrulanmış öğrenci bulunamadı.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {filteredStudents.map((st) => {
-                    const selected = selectedMembers.includes(st.id);
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        disabled={creatingRoom}
-                        onClick={() =>
-                          modalTab === 'dm'
-                            ? startDirectMessage(st.id)
-                            : toggleMember(st.id)
-                        }
-                        className={`w-full p-3 rounded-2xl border flex items-center justify-between transition-all text-left ${
-                          selected
-                            ? 'border-slate-900 bg-slate-900/5'
-                            : 'border-slate-100 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-full bg-primary/30 text-slate-900 font-black flex items-center justify-center shrink-0">
-                            {(st.full_name || 'Ö').charAt(0).toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-900 truncate">
-                              {st.full_name}
-                            </p>
-                            <p className="text-[11px] text-slate-400 font-medium truncate">
-                              {st.university || 'Selçuk Üniversitesi'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {modalTab === 'group' ? (
-                          <div
-                            className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${
-                              selected
-                                ? 'bg-slate-900 border-slate-900 text-white'
-                                : 'border-slate-300'
-                            }`}
-                          >
-                            {selected && <Check size={13} />}
-                          </div>
-                        ) : (
-                          <span className="text-[10px] font-black text-slate-900 bg-primary px-2.5 py-1 rounded-lg uppercase">
-                            Mesaj
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* TAB 3: JOIN GROUP BY INVITE CODE */}
+              {modalTab === 'join' && (
+                <form onSubmit={handleJoinGroupByCode} className="space-y-4">
+                  <div className="bg-indigo-50/70 border border-indigo-200/70 rounded-2xl p-3.5 text-[11px] text-indigo-900 font-semibold leading-relaxed">
+                    Arkadaşının kurduğu gruba girmek için paylaştığı{' '}
+                    <strong>6 haneli Grup Davet Kodunu</strong> (Örn: KP4X9M) aşağıya yaz.
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                      Grup Davet Kodu
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={groupCodeInput}
+                      onChange={(e) => setGroupCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Örn: KP4X9M"
+                      className="w-full px-4 py-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-black font-mono uppercase tracking-widest text-slate-900 outline-none focus:border-slate-900"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={!groupCodeInput.trim() || creatingRoom}
+                    className="w-full bg-slate-900 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {creatingRoom ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <LogIn size={16} />
+                    )}
+                    Gruba Katıl
+                  </button>
+                </form>
               )}
             </div>
 
@@ -779,6 +1144,158 @@ const ChatList = () => {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════ MY CAMPUS CODE & PRIVACY SETTINGS MODAL ════════════════ */}
+      {showPrivacyModal && (
+        <div className="fixed inset-0 z-[75] flex flex-col justify-end">
+          <div
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
+            onClick={() => setShowPrivacyModal(false)}
+          />
+          <div className="relative bg-white rounded-t-[2rem] max-h-[90vh] flex flex-col max-w-md w-full mx-auto shadow-2xl overflow-hidden animate-in slide-in-from-bottom duration-300">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <ShieldCheck size={18} className="text-emerald-600" />
+                Kampüs Kodum & Gizlilik
+              </h2>
+              <button
+                onClick={() => setShowPrivacyModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePrivacy} className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* QR + Code Card */}
+              <div className="bg-slate-900 text-white rounded-3xl p-5 flex flex-col items-center text-center">
+                {inviteUrl && (
+                  <div className="bg-white p-3 rounded-2xl mb-3 shadow-lg">
+                    <QRCodeSVG value={inviteUrl} size={132} level="M" />
+                  </div>
+                )}
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                  Kişisel Kampüs Kodun
+                </p>
+                <p className="text-2xl font-black font-mono text-primary tracking-widest mt-0.5 mb-3">
+                  {myProfile?.campus_code || 'KP-...'}
+                </p>
+                <div className="flex gap-2 w-full">
+                  <button
+                    type="button"
+                    onClick={() => copyText(myProfile?.campus_code, 'qr_code')}
+                    className="flex-1 bg-white/10 hover:bg-white/20 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5"
+                  >
+                    {copiedKey === 'qr_code' ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedKey === 'qr_code' ? 'Kopyalandı' : 'Kodu Kopyala'}
+                  </button>
+                  {inviteUrl && (
+                    <button
+                      type="button"
+                      onClick={() => copyText(inviteUrl, 'qr_link')}
+                      className="flex-1 bg-primary text-slate-950 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5"
+                    >
+                      {copiedKey === 'qr_link' ? <Check size={14} /> : <QrCode size={14} />}
+                      {copiedKey === 'qr_link' ? 'Kopyalandı' : 'Davet Linki'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Optional @username */}
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                  İsteğe Bağlı @KullanıcıAdı (Arkadaşların kolayca bulsun)
+                </label>
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 focus-within:border-slate-900">
+                  <AtSign size={15} className="text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={usernameInput}
+                    onChange={(e) => setUsernameInput(e.target.value)}
+                    placeholder="ornek_ogrenci"
+                    maxLength={24}
+                    className="flex-1 bg-transparent text-sm font-bold text-slate-900 outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* DM Privacy Policy Switch */}
+              <div>
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                  Bana Kimler Özel Mesaj İsteği Gönderebilir?
+                </label>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setDmPolicy('channels_and_code')}
+                    className={`w-full p-3.5 rounded-2xl border-2 text-left flex items-start gap-3 transition-all ${
+                      dmPolicy === 'channels_and_code'
+                        ? 'border-slate-900 bg-slate-900/5'
+                        : 'border-slate-100 hover:border-slate-200'
+                    }`}
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5">
+                      <Globe size={17} />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-black text-slate-900">
+                        Kampüs Kodum + Ortak Kanallardan İstek
+                      </p>
+                      <p className="text-[11px] text-slate-500 font-medium leading-snug mt-0.5">
+                        Kanallarda yazdığın biri sana mesaj isteği atabilir. Onaylamadan sohbet açılmaz.
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDmPolicy('code_only')}
+                    className={`w-full p-3.5 rounded-2xl border-2 text-left flex items-start gap-3 transition-all ${
+                      dmPolicy === 'code_only'
+                        ? 'border-emerald-600 bg-emerald-50/50'
+                        : 'border-slate-100 hover:border-slate-200'
+                    }`}
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+                      <Lock size={17} />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-black text-slate-900">
+                        Sadece Kampüs Kodumu Bilenler (Maksimum Gizlilik)
+                      </p>
+                      <p className="text-[11px] text-slate-500 font-medium leading-snug mt-0.5">
+                        Kanallarda yazsan bile kimse sana özel mesaj isteği atamaz; yalnızca kodunu verdiğin kişiler ulaşabilir.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {privacyFeedback && (
+                <div
+                  className={`p-3 rounded-2xl text-xs font-bold border ${
+                    privacyFeedback.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  {privacyFeedback.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingPrivacy}
+                className="w-full bg-slate-900 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-slate-800 disabled:opacity-50"
+              >
+                {savingPrivacy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                Ayarları Kaydet
+              </button>
+            </form>
           </div>
         </div>
       )}
